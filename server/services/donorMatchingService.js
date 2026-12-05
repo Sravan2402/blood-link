@@ -1,6 +1,6 @@
 const pool = require("../config/db");
 
-const findNearbyDonors = async (requestId, radiusKm) => {
+const findNearbyDonors = async (requestId, radiusKm, limit = 100) => {
   const requestResult = await pool.query(
     `SELECT
         br.blood_group,
@@ -85,13 +85,15 @@ const findNearbyDonors = async (requestId, radiusKm) => {
      ) AS nearby
 
      WHERE distance_km <= $5
-     ORDER BY distance_km ASC`,
+     ORDER BY distance_km ASC
+     LIMIT $6`,
     [
       request.latitude,
       request.longitude,
       request.blood_group,
       request.city,
       radiusKm,
+      limit,
     ],
   );
 

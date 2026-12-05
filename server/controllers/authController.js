@@ -2,7 +2,12 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const pool = require("../config/db");
 const dotenv = require("dotenv");
+const { issueOtp } = require("../services/otpService");
+const { audit } = require("../services/auditService");
 dotenv.config();
+
+const VALID_ROLES = ["DONOR", "HOSPITAL", "ADMIN", "BLOOD_BANK", "CAMP_ORGANIZER"];
+
 const register = async (req, res) => {
   const client = await pool.connect();
 
@@ -15,7 +20,11 @@ const register = async (req, res) => {
       role,
       hospital_name,
       registration_number,
+      bank_name,
+      license_number,
+      organization_name,
     } = req.body;
+
     if (!full_name || !email || !phone || !password || !role) {
       return res.status(400).json({
         success: false,
@@ -24,10 +33,7 @@ const register = async (req, res) => {
     }
 
     const userRole = role.toUpperCase();
-
-    const validRoles = ["DONOR", "HOSPITAL", "ADMIN"];
-
-    if (!validRoles.includes(userRole)) {
+    if (!VALID_ROLES.includes(userRole)) {
       return res.status(400).json({
         success: false,
         message: "Invalid role",
@@ -52,8 +58,8 @@ const register = async (req, res) => {
 
     const newUser = await client.query(
       `INSERT INTO users
-      (full_name, email, phone, password_hash, role)
-      VALUES ($1,$2,$3,$4,$5)
+      (full_name, email, phone, password_hash, role, is_verified, email_verified, phone_verified, verification_started_at)
+      VALUES ($1,$2,$3,$4,$5, FALSE, FALSE, FALSE, NOW())
       RETURNING *`,
       [full_name, email, phone, hashedPassword, userRole],
     );
@@ -65,13 +71,12 @@ const register = async (req, res) => {
     }
     if (userRole === "HOSPITAL") {
       if (!hospital_name || !registration_number) {
+        await client.query("ROLLBACK");
         return res.status(400).json({
           success: false,
           message: "Hospital name and registration number are required",
         });
       }
-    }
-    if (userRole === "HOSPITAL") {
       await client.query(
         `INSERT INTO hospitals
      (user_id, hospital_name, registration_number)
@@ -79,7 +84,34 @@ const register = async (req, res) => {
         [userId, hospital_name, registration_number],
       );
     }
-
+    if (userRole === "BLOOD_BANK") {
+      if (!bank_name || !license_number) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          success: false,
+          message: "Bank name and license number are required",
+        });
+      }
+      await client.query(
+        `INSERT INTO blood_banks (user_id, bank_name, license_number)
+         VALUES ($1, $2, $3)`,
+        [userId, bank_name, license_number],
+      );
+    }
+    if (userRole === "CAMP_ORGANIZER") {
+      if (!organization_name) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          success: false,
+          message: "Organization name is required",
+        });
+      }
+      await client.query(
+        `INSERT INTO camp_organizers (user_id, organization_name)
+         VALUES ($1, $2)`,
+        [userId, organization_name],
+      );
+    }
     if (userRole === "ADMIN") {
       await client.query("INSERT INTO admins (user_id) VALUES ($1)", [userId]);
     }
@@ -88,10 +120,28 @@ const register = async (req, res) => {
 
     const { password_hash, ...userData } = newUser.rows[0];
 
+    // Kick off email verification immediately (OTP). Phone OTP follows in
+    // the verification screen. Dev transport returns the code for testing.
+    let emailOtp = null;
+    try {
+      emailOtp = await issueOtp({ userId, channel: "EMAIL", target: email });
+    } catch (otpErr) {
+      console.error("Register OTP error:", otpErr.message);
+    }
+
+    await audit({ actorId: userId, actorRole: userRole, action: "REGISTER", entityType: "USER", entityId: userId, ip: req.ip });
+
     return res.status(201).json({
       success: true,
       message: "User registered successfully",
       user: userData,
+      verification: {
+        required: true,
+        email_sent: true,
+        email_delivery: emailOtp?.transport || "dev-log",
+        devCode: emailOtp?.devCode,
+        expires_in_minutes: 5,
+      },
     });
   } catch (error) {
     await client.query("ROLLBACK");
@@ -105,6 +155,7 @@ const register = async (req, res) => {
     client.release();
   }
 };
+
 const login = async (req, res) => {
   try {
     const { email, password, role } = req.body;
@@ -135,6 +186,13 @@ const login = async (req, res) => {
 
     const user = result.rows[0];
 
+    if (user.status === "SUSPENDED") {
+      return res.status(403).json({
+        success: false,
+        message: "This account has been suspended. Contact an administrator.",
+      });
+    }
+
     // Compare password
     const isPasswordValid = await bcrypt.compare(password, user.password_hash);
 
@@ -142,6 +200,26 @@ const login = async (req, res) => {
       return res.status(401).json({
         success: false,
         message: "Invalid password",
+      });
+    }
+
+    // OTP gate: NEW accounts (verification_started_at set) must verify both
+    // contacts before logging in. Legacy accounts pass untouched.
+    const needsVerification =
+      user.verification_started_at != null &&
+      !(user.email_verified && user.phone_verified);
+
+    if (needsVerification) {
+      return res.status(403).json({
+        success: false,
+        message: "Verify your email and mobile number to continue.",
+        code: "VERIFICATION_REQUIRED",
+        verification: {
+          email_verified: user.email_verified,
+          phone_verified: user.phone_verified,
+        },
+        email: user.email,
+        role: user.role,
       });
     }
 
@@ -156,6 +234,11 @@ const login = async (req, res) => {
         expiresIn: "4h",
       },
     );
+
+    // best-effort last-login bookkeeping (admin user list shows it)
+    pool
+      .query("UPDATE users SET last_login_at = NOW() WHERE user_id = $1", [user.user_id])
+      .catch(() => {});
 
     // Remove password before sending response
     const { password_hash, ...userData } = user;
@@ -180,7 +263,7 @@ const getProfile = async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT user_id, full_name, email, phone, role,
-              profile_image, is_verified
+              profile_image, is_verified, email_verified, phone_verified, preferences, status
        FROM users
        WHERE user_id = $1`,
       [req.user.user_id],
@@ -220,9 +303,9 @@ const updateProfile = async (req, res) => {
     // Update users table
     const userResult = await client.query(
       `UPDATE users
-       SET full_name = $1,
-           phone = $2,
-           profile_image = $3,
+       SET full_name = COALESCE($1, full_name),
+           phone = COALESCE($2, phone),
+           profile_image = COALESCE($3, profile_image),
            updated_at = NOW()
        WHERE user_id = $4
        RETURNING *`,
@@ -245,12 +328,12 @@ const updateProfile = async (req, res) => {
 
       await client.query(
         `UPDATE donors
-         SET blood_group = $1,
-             gender = $2,
-             dob = $3,
-             weight = $4,
-             city = $5,
-             last_donation_date = $6
+         SET blood_group = COALESCE($1, blood_group),
+             gender = COALESCE($2, gender),
+             dob = COALESCE($3, dob),
+             weight = COALESCE($4, weight),
+             city = COALESCE($5, city),
+             last_donation_date = COALESCE($6, last_donation_date)
          WHERE user_id = $7`,
         [blood_group, gender, dob, weight, city, last_donation_date, userId],
       );
@@ -262,7 +345,6 @@ const updateProfile = async (req, res) => {
         hospital_name,
         registration_number,
         contact_person,
-        phone,
         email,
         address,
         city,
@@ -274,23 +356,21 @@ const updateProfile = async (req, res) => {
 
       const hospitalResult = await client.query(
         `UPDATE hospitals
-     SET hospital_name = $1,
-         registration_number = $2,
-         contact_person = $3,
-         phone = $4,
-         email = $5,
-         address = $6,
-         city = $7,
-         state = $8,
-         pincode = $9,
-         latitude = $10,
-         longitude = $11
-     WHERE user_id = $12`,
+     SET hospital_name = COALESCE($1, hospital_name),
+         registration_number = COALESCE($2, registration_number),
+         contact_person = COALESCE($3, contact_person),
+         email = COALESCE($4, email),
+         address = COALESCE($5, address),
+         city = COALESCE($6, city),
+         state = COALESCE($7, state),
+         pincode = COALESCE($8, pincode),
+         latitude = COALESCE($9, latitude),
+         longitude = COALESCE($10, longitude)
+     WHERE user_id = $11`,
         [
           hospital_name,
           registration_number,
           contact_person,
-          phone,
           email,
           address,
           city,
@@ -310,6 +390,37 @@ const updateProfile = async (req, res) => {
           message: "Hospital profile not found",
         });
       }
+    }
+    // BLOOD_BANK
+    else if (role === "BLOOD_BANK") {
+      const { bank_name, license_number, contact_person, email, address, city, state, pincode, latitude, longitude } = req.body;
+      await client.query(
+        `UPDATE blood_banks
+         SET bank_name = COALESCE($1, bank_name),
+             license_number = COALESCE($2, license_number),
+             contact_person = COALESCE($3, contact_person),
+             email = COALESCE($4, email),
+             address = COALESCE($5, address),
+             city = COALESCE($6, city),
+             state = COALESCE($7, state),
+             pincode = COALESCE($8, pincode),
+             latitude = COALESCE($9, latitude),
+             longitude = COALESCE($10, longitude)
+         WHERE user_id = $11`,
+        [bank_name, license_number, contact_person, email, address, city, state, pincode, latitude, longitude, userId],
+      );
+    }
+    // CAMP_ORGANIZER
+    else if (role === "CAMP_ORGANIZER") {
+      const { organization_name, contact_person, city } = req.body;
+      await client.query(
+        `UPDATE camp_organizers
+         SET organization_name = COALESCE($1, organization_name),
+             contact_person = COALESCE($2, contact_person),
+             city = COALESCE($3, city)
+         WHERE user_id = $4`,
+        [organization_name, contact_person, city, userId],
+      );
     }
     // ADMIN
     else if (role === "ADMIN") {
@@ -337,14 +448,101 @@ const updateProfile = async (req, res) => {
 };
 
 const deleteProfile = async (req, res) => {
-  res.json({
-    message: "Delete Profile API",
-  });
+  const client = await pool.connect();
+  try {
+    const userId = req.user.user_id;
+    await client.query("BEGIN");
+    const result = await client.query(
+      "DELETE FROM users WHERE user_id = $1 RETURNING user_id, email",
+      [userId],
+    );
+    if (result.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    await client.query("COMMIT");
+    await audit({ actorId: userId, actorRole: req.user.role, action: "ACCOUNT_DELETED", entityType: "USER", entityId: userId, ip: req.ip });
+    return res.status(200).json({
+      success: true,
+      message: "Account and all linked records deleted",
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Delete Profile Error:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  } finally {
+    client.release();
+  }
 };
+
+const changePassword = async (req, res) => {
+  try {
+    const { current_password, new_password } = req.body;
+    if (!current_password || !new_password) {
+      return res.status(400).json({ success: false, message: "Current and new password are required" });
+    }
+    if (String(new_password).length < 8) {
+      return res.status(400).json({ success: false, message: "New password must be at least 8 characters" });
+    }
+    const result = await pool.query("SELECT password_hash FROM users WHERE user_id=$1", [req.user.user_id]);
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    const ok = await bcrypt.compare(current_password, result.rows[0].password_hash);
+    if (!ok) {
+      return res.status(401).json({ success: false, message: "Current password is incorrect" });
+    }
+    const hashed = await bcrypt.hash(new_password, 10);
+    await pool.query("UPDATE users SET password_hash=$1, updated_at=NOW() WHERE user_id=$2", [hashed, req.user.user_id]);
+    await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: "PASSWORD_CHANGED", entityType: "USER", entityId: req.user.user_id, ip: req.ip });
+    return res.status(200).json({ success: true, message: "Password updated successfully" });
+  } catch (error) {
+    console.error("Change Password Error:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
+const updatePreferences = async (req, res) => {
+  try {
+    const prefs = req.body;
+    if (!prefs || typeof prefs !== "object" || Array.isArray(prefs)) {
+      return res.status(400).json({ success: false, message: "preferences object required" });
+    }
+    const result = await pool.query(
+      `UPDATE users
+       SET preferences = preferences || $1::jsonb, updated_at = NOW()
+       WHERE user_id = $2
+       RETURNING preferences`,
+      [JSON.stringify(prefs), req.user.user_id],
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Preferences saved",
+      preferences: result.rows[0].preferences,
+    });
+  } catch (error) {
+    console.error("Preferences Error:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
+const getPreferences = async (req, res) => {
+  try {
+    const result = await pool.query("SELECT preferences FROM users WHERE user_id=$1", [req.user.user_id]);
+    return res.status(200).json({ success: true, preferences: result.rows[0]?.preferences || {} });
+  } catch (error) {
+    console.error("Preferences Error:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
 module.exports = {
   register,
   login,
   getProfile,
   updateProfile,
   deleteProfile,
+  changePassword,
+  updatePreferences,
+  getPreferences,
 };
