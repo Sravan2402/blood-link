@@ -1,9 +1,10 @@
 
 import { useAuth } from "../../contexts/AuthContext";
-import { Button, Card, SectionHeader, StatCard, StatusBadge } from "../../components/ui";
+import { Badge, Button, Card, SectionHeader, StatCard, StatusBadge } from "../../components/ui";
 import { Avatar, DonutChart, BarChart } from "../../components/kit";
 import { bloodBanks, inventoryMovements, transfers } from "../../lib/mockData";
 import { BLOOD_GROUPS, bloodGroupColor, formatDateTime } from "../../lib/constants";
+import { STOCK_THRESHOLDS, countExpiringSoon, countExpiringThisWeek, DEMO_INQUIRIES } from "../../lib/bloodbankData";
 import { navigate } from "../../router/useRoute";
 
 export default function BloodBankDashboard() {
@@ -19,6 +20,15 @@ export default function BloodBankDashboard() {
 
   const collected = inventoryMovements.filter((m) => m.type === "collected").reduce((a, m) => a + m.units, 0);
   const issued = inventoryMovements.filter((m) => m.type === "issued").reduce((a, m) => a + m.units, 0);
+
+  // Operations & alerts summary
+  const criticalCount = BLOOD_GROUPS.filter((g) => (bank.groups[g] || 0) <= STOCK_THRESHOLDS.CRITICAL).length;
+  const lowCount = BLOOD_GROUPS.filter(
+    (g) => (bank.groups[g] || 0) > STOCK_THRESHOLDS.CRITICAL && (bank.groups[g] || 0) <= STOCK_THRESHOLDS.LOW,
+  ).length;
+  const expiringSoon = countExpiringSoon();
+  const expiringWeek = countExpiringThisWeek();
+  const pendingInquiries = DEMO_INQUIRIES.filter((q) => q.status === "PENDING");
 
   return (
     <div className="page">
@@ -64,7 +74,7 @@ export default function BloodBankDashboard() {
         <StatCard label="Collections (recent)" value={collected} icon="➕" tone="success" />
         <StatCard label="Issues (recent)" value={issued} icon="📤" tone="warning" />
         <StatCard label="Open transfers" value={transfers.filter((t) => t.status === "PENDING" || t.status === "APPROVED").length} icon="🚚" tone="neutral" />
-        <StatCard label="Low stock" value={BLOOD_GROUPS.filter((g) => bank.groups[g] < 100).length} icon="⚠️" tone="warning" />
+        <StatCard label="Low stock" value={criticalCount + lowCount} icon="⚠️" tone="warning" />
       </div>
 
       <div className="dash-row">
@@ -81,6 +91,64 @@ export default function BloodBankDashboard() {
               { label: "Expired", value: 1 },
             ]}
           />
+        </Card>
+      </div>
+
+      {/* Operations & alerts — links to the dedicated screens */}
+      <div className="dash-row">
+        <Card className={`dash-card ${criticalCount > 0 ? "dash-card--alert-danger" : ""}`}>
+          <div className="dash-card__head">
+            <h3>Low stock alerts</h3>
+            <Badge tone={criticalCount > 0 ? "danger" : lowCount > 0 ? "warning" : "success"}>
+              {criticalCount + lowCount} alert(s)
+            </Badge>
+          </div>
+          <p className="muted-note">
+            {criticalCount > 0
+              ? `${criticalCount} group(s) at or below ${STOCK_THRESHOLDS.CRITICAL} units — critical.`
+              : lowCount > 0
+                ? `${lowCount} group(s) below ${STOCK_THRESHOLDS.LOW} units.`
+                : "All groups above safe thresholds."}
+          </p>
+          <Button size="sm" variant="secondary" onClick={() => navigate("/app/stock-alerts")}>
+            Open alerts →
+          </Button>
+        </Card>
+
+        <Card className={`dash-card ${expiringSoon > 0 ? "dash-card--alert-warning" : ""}`}>
+          <div className="dash-card__head">
+            <h3>Expiring units</h3>
+            <Badge tone={expiringSoon > 0 ? "warning" : "success"}>{expiringSoon} unit(s)</Badge>
+          </div>
+          <p className="muted-note">
+            {expiringSoon} unit(s) expire within 3 days, {expiringWeek} more within a week.
+            Issue the earliest-expiring batches first.
+          </p>
+          <Button size="sm" variant="secondary" onClick={() => navigate("/app/expiring-stock")}>
+            Review batches →
+          </Button>
+        </Card>
+
+        <Card className="dash-card">
+          <div className="dash-card__head">
+            <h3>Recent inquiries</h3>
+            <Button size="sm" variant="ghost" onClick={() => navigate("/app/inquiries")}>All →</Button>
+          </div>
+          {pendingInquiries.length === 0 ? (
+            <p className="muted-note">No pending hospital inquiries.</p>
+          ) : (
+            <div className="message-list">
+              {pendingInquiries.slice(0, 3).map((q) => (
+                <div key={q.id} className="message-item message-item--unread">
+                  <div className="message-item__head">
+                    <strong>{q.hospital}</strong>
+                    <span className="blood-pill-sm" style={{ color: bloodGroupColor(q.group) }}>🩸 {q.group} · {q.units}u</span>
+                  </div>
+                  <small>{q.message}</small>
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
       </div>
 

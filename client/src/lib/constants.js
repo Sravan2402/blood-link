@@ -53,6 +53,11 @@ export function formatDateTime(value) {
   });
 }
 
+export function formatTime(value) {
+  if (!value) return "—";
+  return String(value);
+}
+
 export function timeAgo(value) {
   if (!value) return "";
   const date = new Date(value);
@@ -71,10 +76,10 @@ export function timeAgo(value) {
 export function bloodGroupColor(group) {
   if (!group) return "var(--primary)";
   const map = {
-    A: "#e23744",
-    B: "#2f7de0",
-    AB: "#8e44ad",
-    O: "#2e9e6b",
+    A: "#b3261e",
+    B: "#1d6fb8",
+    AB: "#6d28a8",
+    O: "#0f766e",
   };
   const base = group.replace(/[+-]/g, "");
   return map[base] || "var(--primary)";

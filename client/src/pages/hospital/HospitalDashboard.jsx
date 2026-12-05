@@ -58,7 +58,17 @@ export default function HospitalDashboard() {
       <SectionHeader
         title={`Welcome, ${user?.full_name?.split(" ")[0] || "Hospital"} 👋`}
         subtitle="Manage your blood requests, donor responses, and coordination."
-        action={<Button onClick={() => navigate("/app/create-request")}>➕ New blood request</Button>}
+        action={
+          <div className="section-header__actions">
+            <Button
+              variant="danger"
+              onClick={() => navigate("/app/create-request", { emergency: "1" })}
+            >
+              🚨 Emergency request
+            </Button>
+            <Button onClick={() => navigate("/app/create-request")}>➕ New blood request</Button>
+          </div>
+        }
       />
 
       <Alert tone="error" onClose={() => setError("")}>{error}</Alert>

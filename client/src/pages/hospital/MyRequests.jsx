@@ -100,9 +100,20 @@ export default function MyRequests() {
                 key={r.request_id}
                 request={r}
                 footer={
-                  <Button size="sm" onClick={() => navigate(`/app/requests/${r.request_id}`)}>
-                    Manage
-                  </Button>
+                  <>
+                    <Button size="sm" onClick={() => navigate(`/app/requests/${r.request_id}`)}>
+                      Manage
+                    </Button>
+                    {r.status !== "COMPLETED" && r.status !== "CANCELLED" && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => navigate(`/app/requests/${r.request_id}/edit`)}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                  </>
                 }
               />
             ))}

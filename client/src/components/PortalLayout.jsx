@@ -3,6 +3,8 @@ import { useAuth } from "../contexts/AuthContext";
 import { navigate, useRoute } from "../router/useRoute";
 import { PORTAL_NAV } from "../lib/nav";
 import { Avatar } from "./kit";
+import LucideIcon from "./LucideIcon";
+import MobileBottomNav from "./MobileBottomNav";
 import NotificationBell from "./NotificationBell";
 
 export default function PortalLayout({ children }) {
@@ -11,12 +13,14 @@ export default function PortalLayout({ children }) {
   // `open` = mobile drawer; `collapsed` = desktop mini-sidebar (icons only).
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const items = PORTAL_NAV[role] || [];
 
-  // Close the mobile drawer whenever the route changes.
+  // Close the mobile drawer and the user menu whenever the route changes.
   useEffect(() => {
     setOpen(false);
+    setMenuOpen(false);
   }, [route.path]);
 
   const handleLogout = () => {
@@ -57,7 +61,9 @@ export default function PortalLayout({ children }) {
                       className={`sidebar__link ${active ? "sidebar__link--active" : ""}`}
                       onClick={(e) => { e.preventDefault(); navigate(item.path); }}
                     >
-                      <span className="sidebar__icon">{item.icon}</span>
+                      <span className="sidebar__icon">
+                        <LucideIcon name={item.icon} size={18} />
+                      </span>
                       {!collapsed && <span className="sidebar__label">{item.label}</span>}
                     </a>
                   );
@@ -109,7 +115,7 @@ export default function PortalLayout({ children }) {
           </div>
           <div className="topnav__actions">
             <NotificationBell />
-            <div className="topnav__user">
+            <div className="topnav__user" onClick={() => setMenuOpen((o) => !o)} role="button" tabIndex={0}>
               <Avatar name={user?.full_name} size={34} />
               {!collapsed && (
                 <div className="topnav__user-info">
@@ -117,10 +123,26 @@ export default function PortalLayout({ children }) {
                   <span className="topnav__user-role">{roleLabel}</span>
                 </div>
               )}
-              {!collapsed && (
-                <button className="btn btn--ghost btn--sm" onClick={handleLogout}>
-                  Logout
-                </button>
+              {!collapsed && <span className="topnav__caret">▾</span>}
+              {menuOpen && (
+                <div className="user-menu" onClick={(e) => e.stopPropagation()}>
+                  <button className="user-menu__item" onClick={() => { setMenuOpen(false); navigate("/app/profile"); }}>
+                    👤 My profile
+                  </button>
+                  <button className="user-menu__item" onClick={() => { setMenuOpen(false); navigate("/app/settings"); }}>
+                    ⚙️ Settings
+                  </button>
+                  <button className="user-menu__item" onClick={() => { setMenuOpen(false); navigate("/app/change-password"); }}>
+                    🔑 Change password
+                  </button>
+                  <button className="user-menu__item" onClick={() => { setMenuOpen(false); navigate("/app/help"); }}>
+                    ❓ Help & support
+                  </button>
+                  <hr className="user-menu__sep" />
+                  <button className="user-menu__item user-menu__item--danger" onClick={() => { setMenuOpen(false); handleLogout(); }}>
+                    ⏻ Logout
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -128,6 +150,9 @@ export default function PortalLayout({ children }) {
 
         <main className="portal-main">{children}</main>
       </div>
+
+      {/* Fixed bottom navigation on mobile — the 5 key sections per role. */}
+      <MobileBottomNav />
     </div>
   );
 }

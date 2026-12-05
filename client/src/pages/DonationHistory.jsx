@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
+import { navigate } from "../router/useRoute";
 import {
   Alert,
+  Button,
   Card,
   EmptyState,
   Spinner,
   SectionHeader,
 } from "../components/ui";
+import { Modal } from "../components/kit";
 import { formatDate } from "../lib/constants";
 
+// Donation History — also serves as Hospital Donation History (role HOSPITAL).
 export default function DonationHistory() {
   const { role } = useAuth();
   const [donations, setDonations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [detail, setDetail] = useState(null);
 
   const endpoint =
     role === "HOSPITAL"
@@ -96,12 +101,61 @@ export default function DonationHistory() {
                     {isHospital && <td>{d.patient_name || "—"}</td>}
                     <td>{d.city || "—"}</td>
                     <td>{formatDate(d.donated_at)}</td>
+                    <td>
+                      <button
+                        className="link-button"
+                        onClick={() => setDetail(d)}
+                      >
+                        Details
+                      </button>
+                      {!isHospital && (
+                        <button
+                          className="link-button"
+                          style={{ marginLeft: 10 }}
+                          onClick={() => navigate(`/app/certificate?donation=dn-${(d.donation_id || "").slice(-4)}`)}
+                        >
+                          Certificate
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </Card>
+      )}
+
+      {detail && (
+        <Modal
+          title="Donation Details"
+          onClose={() => setDetail(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setDetail(null)}>Close</Button>
+              {!isHospital && (
+                <Button onClick={() => navigate(`/app/certificate?donation=dn-${(detail.donation_id || "").slice(-4)}`)}>
+                  📜 View certificate
+                </Button>
+              )}
+            </>
+          }
+        >
+          <div className="detail-grid">
+            <div className="detail-row"><span className="detail-row__label">Donation ID</span><span className="detail-row__value">{detail.donation_id}</span></div>
+            <div className="detail-row"><span className="detail-row__label">{isHospital ? "Donor" : "Facility"}</span><span className="detail-row__value">{isHospital ? detail.donor_name : detail.hospital_name || "—"}</span></div>
+            <div className="detail-row"><span className="detail-row__label">Blood group</span><span className="detail-row__value">{detail.blood_group}</span></div>
+            <div className="detail-row"><span className="detail-row__label">Units</span><span className="detail-row__value">{detail.units_donated}</span></div>
+            {isHospital && (
+              <div className="detail-row"><span className="detail-row__label">Patient</span><span className="detail-row__value">{detail.patient_name || "—"}</span></div>
+            )}
+            <div className="detail-row"><span className="detail-row__label">City</span><span className="detail-row__value">{detail.city || "—"}</span></div>
+            <div className="detail-row"><span className="detail-row__label">Date</span><span className="detail-row__value">{formatDate(detail.donated_at)}</span></div>
+          </div>
+          <p className="muted-note">
+            Every recorded unit is traceable to the request it fulfilled.
+          </p>
+        </Modal>
       )}
     </div>
   );

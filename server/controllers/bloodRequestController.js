@@ -561,13 +561,14 @@ const getBloodRequestResponses = async (req, res) => {
       });
     }
     const responsesResult = await pool.query(
-      `SELECT r.response_id,u.full_name,d.blood_group,u.email,u.phone,r.response_message,r.status,r.responded_at FROM blood_request_responses r
-      JOIN donors d
-      ON r.donor_id = d.donor_id
-      JOIN users u
-      ON d.user_id = u.user_id
-      WHERE r.request_id = $1
-      ORDER BY r.responded_at DESC;`,
+      `SELECT r.response_id, u.user_id, u.full_name, d.blood_group, u.email, u.phone, r.response_message, r.status, r.responded_at
+       FROM blood_request_responses r
+       JOIN donors d
+       ON r.donor_id = d.donor_id
+       JOIN users u
+       ON d.user_id = u.user_id
+       WHERE r.request_id = $1
+       ORDER BY r.responded_at DESC;`,
       [requestId],
     );
     return res.status(200).json({
@@ -1210,7 +1211,8 @@ const nearbyDonors = async (req, res) => {
       });
     }
 
-    const { donors } = await findNearbyDonors(requestId, radiusKm);
+    const limit = Math.min(Number(req.query.limit || 100), 500);
+    const { donors } = await findNearbyDonors(requestId, radiusKm, limit);
 
     return res.status(200).json({
       success: true,
@@ -1334,7 +1336,8 @@ const findDonorsProgressively = async (req, res) => {
                  ELSE 20
                END
            ) DESC,
-           distance_km ASC`,
+           distance_km ASC
+         LIMIT 100`,
         [request.latitude, request.longitude, request.blood_group, radiusKm],
       );
 

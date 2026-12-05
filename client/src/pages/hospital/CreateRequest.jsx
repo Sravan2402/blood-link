@@ -1,7 +1,7 @@
 import { useState } from "react";
 import api from "../../services/api";
 import { useToast } from "../../contexts/ToastContext";
-import { navigate } from "../../router/useRoute";
+import { navigate, useRoute } from "../../router/useRoute";
 import { Alert, Button, Card, Field, SectionHeader } from "../../components/ui";
 import {
   BLOOD_GROUPS,
@@ -24,7 +24,11 @@ const EMPTY = {
 
 export default function CreateRequest() {
   const { notify } = useToast();
-  const [form, setForm] = useState(EMPTY);
+  const route = useRoute();
+  const isEmergency = route.query.get("emergency") === "1";
+  const [form, setForm] = useState(
+    isEmergency ? { ...EMPTY, urgency: "CRITICAL" } : EMPTY,
+  );
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -58,12 +62,21 @@ export default function CreateRequest() {
   return (
     <div className="page">
       <SectionHeader
-        title="New Blood Request"
-        subtitle="Post a request and BloodLink will notify matching donors nearby."
+        title={isEmergency ? "🚨 Emergency Blood Request" : "New Blood Request"}
+        subtitle={
+          isEmergency
+            ? "Critical mode: urgency is preset to CRITICAL and donors are notified immediately."
+            : "Post a request and BloodLink will notify matching donors nearby."
+        }
       />
 
-      <Card className="form-card">
+      <Card className={`form-card ${isEmergency ? "form-card--emergency" : ""}`}>
         <form onSubmit={handleSubmit} className="form-grid">
+          {isEmergency && (
+            <Alert tone="error">
+              🚨 Emergency mode — this request will be flagged CRITICAL for priority matching.
+            </Alert>
+          )}
           <Alert tone="error" onClose={() => setError("")}>
             {error}
           </Alert>

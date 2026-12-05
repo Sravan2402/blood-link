@@ -1,0 +1,133 @@
+/**
+ * Redis service — OPTIONAL coordination layer.
+ *
+ * Enabled automatically when REDIS_URL is set (Upstash / Redis Cloud /
+ * self-hosted `redis-server`). Without REDIS_URL every helper transparently
+ * falls back to the in-process implementation, so a single-instance
+ * deployment needs no Redis at all.
+ *
+ * Used for (see README — Scalability):
+ *   1. cluster-wide rate limiting   2. shared hot-query cache
+ *   3. WebSocket pub/sub fan-out    4. token blacklist
+ */
+let Redis = null;
+let client = null;
+let subscriber = null;
+
+const enabled = () => Boolean(process.env.REDIS_URL && process.env.REDIS_URL !== "false");
+
+function getClient() {
+  if (!enabled()) return null;
+  if (!client) {
+    const IORedis = require("ioredis");
+    Redis = IORedis;
+    client = new IORedis(process.env.REDIS_URL, {
+      maxRetriesPerRequest: 1,
+      connectTimeout: 6000,
+      enableOfflineQueue: false,   // never queue commands while disconnected
+      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 500, 2000)),
+      lazyConnect: false,
+    });
+    client.on("error", (err) => console.error("Redis error:", err.message));
+    console.log("🧠 Redis enabled");
+  }
+  return client;
+}
+
+/* ---------------- cache ---------------- */
+
+async function cacheGet(key) {
+  const c = getClient();
+  if (!c) return undefined;
+  try {
+    const raw = await c.get(key);
+    return raw === null ? undefined : JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+async function cacheSet(key, value, ttlMs) {
+  const c = getClient();
+  if (!c) return;
+  try {
+    await c.set(key, JSON.stringify(value), "PX", Math.max(1, Math.round(ttlMs)));
+  } catch { /* cache write failures are non-fatal */ }
+}
+
+async function cacheInvalidate(prefix) {
+  const c = getClient();
+  if (!c) return;
+  try {
+    let cursor = "0";
+    do {
+      const [next, keys] = await c.scan(cursor, "MATCH", `${prefix}*`, "COUNT", 200);
+      cursor = next;
+      if (keys.length) await c.del(...keys);
+    } while (cursor !== "0");
+  } catch { /* non-fatal */ }
+}
+
+/* ---------------- rate limiting (sliding window, cluster-safe) ---------------- */
+
+async function rateLimitHit(key, windowMs, max) {
+  const c = getClient();
+  if (!c) return { allowed: true, remaining: max }; // caller falls back in-process
+  const now = Date.now();
+  const member = `${now}-${Math.random()}`;
+  const zkey = `rl:${key}`;
+  try {
+    const [[err1], [err2], [err3, count], [err4]] = await c
+      .multi()
+      .zremrangebyscore(zkey, 0, now - windowMs)
+      .zadd(zkey, now, member)
+      .zcard(zkey)
+      .pexpire(zkey, windowMs)
+      .exec();
+    if (err1 || err2 || err3 || err4) throw new Error("pipeline");
+    return { allowed: count <= max, remaining: Math.max(0, max - count) };
+  } catch {
+    return { allowed: true, remaining: max };
+  }
+}
+
+/* ---------------- websocket pub/sub ---------------- */
+
+const ROOM_CHANNEL = "bl:rooms:all";
+
+async function publishToRoom(room, payload) {
+  const c = getClient();
+  if (!c) return;
+  try {
+    // single channel + envelope keeps subscriber plumbing simple
+    await c.publish(ROOM_CHANNEL, JSON.stringify({ room, payload }));
+  } catch { /* non-fatal */ }
+}
+
+/** Relay Redis room messages to locally-connected sockets. onLocal(room, payload). */
+function subscribeRooms(onLocal) {
+  const c = getClient();
+  if (!c) return;
+  if (!subscriber) {
+    subscriber = client.duplicate();
+    subscriber.subscribe(ROOM_CHANNEL);
+    subscriber.on("message", (_channel, raw) => {
+      try {
+        const { room, payload } = JSON.parse(raw);
+        onLocal(room, payload);
+      } catch { /* ignore malformed */ }
+    });
+  }
+}
+
+module.exports = {
+  enabled,
+  getClient,
+  cacheGet,
+  cacheSet,
+  cacheInvalidate,
+  rateLimitHit,
+  publishToRoom,
+  subscribeRooms,
+  ROOM_CHANNEL,
+};

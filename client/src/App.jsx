@@ -36,6 +36,11 @@ import FindBlood from "./pages/public/FindBlood";
 
 // ---- Common ----
 import Notifications from "./pages/common/Notifications";
+import Settings from "./pages/common/Settings";
+import AIInsights from "./pages/common/AIInsights";
+import GlobalSearch from "./pages/common/GlobalSearch";
+import HelpSupport from "./pages/common/HelpSupport";
+import ChangePassword from "./pages/common/ChangePassword";
 import Profile from "./pages/Profile";
 import DonationHistory from "./pages/DonationHistory";
 import RequestDetail from "./pages/RequestDetail";
@@ -45,6 +50,15 @@ import DonorDashboard from "./pages/donor/DonorDashboard";
 import DonorFindBlood from "./pages/donor/FindBlood";
 import DonorMyResponses from "./pages/donor/MyResponses";
 import DonorBloodCamps from "./pages/donor/BloodCamps";
+import MapLocation from "./pages/donor/MapLocation";
+import DonateNavigate from "./pages/donor/DonateNavigate";
+import DonorStatistics from "./pages/donor/DonorStatistics";
+import DonationCertificate from "./pages/donor/DonationCertificate";
+import DonationReminders from "./pages/donor/DonationReminders";
+import MedicalInfo from "./pages/donor/MedicalInfo";
+import SelectedRequests from "./pages/donor/SelectedRequests";
+import MyCampRegistrations from "./pages/donor/MyCampRegistrations";
+import NearbyCamps from "./pages/donor/NearbyCamps";
 
 // ---- Hospital portal ----
 import HospitalDashboard from "./pages/hospital/HospitalDashboard";
@@ -56,6 +70,13 @@ import HospitalNetwork from "./pages/hospital/HospitalNetwork";
 import BloodTransfers from "./pages/hospital/BloodTransfers";
 import HospitalInventory from "./pages/hospital/Inventory";
 import HospitalCamps from "./pages/hospital/HospitalCamps";
+import RequestTracking from "./pages/hospital/RequestTracking";
+import LiveTracking from "./pages/hospital/LiveTracking";
+import HospitalReports from "./pages/hospital/Reports";
+import EditRequest from "./pages/hospital/EditRequest";
+import DonorCompare from "./pages/hospital/DonorCompare";
+import SendHospitalRequest from "./pages/hospital/SendHospitalRequest";
+import IncomingHospitalRequests from "./pages/hospital/IncomingHospitalRequests";
 
 // ---- Blood Bank portal ----
 import BloodBankDashboard from "./pages/bloodbank/BloodBankDashboard";
@@ -63,6 +84,12 @@ import BloodBankInventory from "./pages/bloodbank/BloodBankInventory";
 import BloodCollection from "./pages/bloodbank/BloodCollection";
 import BloodIssues from "./pages/bloodbank/BloodIssues";
 import BloodBankReports from "./pages/bloodbank/BloodBankReports";
+import StockAlerts from "./pages/bloodbank/StockAlerts";
+import ExpiringStock from "./pages/bloodbank/ExpiringStock";
+import Inquiries from "./pages/bloodbank/Inquiries";
+import Components from "./pages/bloodbank/Components";
+import Reservations from "./pages/bloodbank/Reservations";
+import InventoryHistory from "./pages/bloodbank/InventoryHistory";
 
 // ---- Camp Organizer portal ----
 import CampDashboard from "./pages/camp/CampDashboard";
@@ -88,6 +115,9 @@ import AdminAuditLogs from "./pages/admin/AuditLogs";
 import AdminSettings from "./pages/admin/Settings";
 import AdminPredictions from "./pages/admin/Predictions";
 import AdminAnalytics from "./pages/admin/Analytics";
+import ReportedRequests from "./pages/admin/ReportedRequests";
+import ReportedUsers from "./pages/admin/ReportedUsers";
+import DonationMonitoring from "./pages/admin/DonationMonitoring";
 
 const PUBLIC_ROUTES = {
   "/": Home,
@@ -118,16 +148,39 @@ function Dashboard({ role }) {
 
 // Maps portal routes to components per role.
 function PortalPage({ role, segments }) {
-  const [first, second] = segments;
+  const [first, second, third] = segments;
 
   // Common routes available to all roles.
   if (first === "notifications") return <Notifications />;
   if (first === "profile") return <Profile />;
+  // Admin keeps its dedicated platform settings page; every other role gets
+  // the shared Settings & Privacy screen (reference screen 16).
+  if (first === "settings" && role !== "ADMIN") return <Settings />;
+  if (first === "change-password") return <ChangePassword />;
+  if (first === "help") return <HelpSupport />;
+  if (first === "search") return <GlobalSearch />;
+  // AI Insights (planned) — reference screen 13, for operational roles.
+  if (first === "ai-insights") {
+    return ["ADMIN", "BLOOD_BANK", "HOSPITAL"].includes(role) ? (
+      <AIInsights />
+    ) : (
+      <Dashboard role={role} />
+    );
+  }
 
   if (role === "DONOR") {
     if (!first || first === "dashboard") return <DonorDashboard />;
     if (first === "find-blood") return <DonorFindBlood />;
+    if (first === "map") return <MapLocation />;
+    if (first === "navigate") return <DonateNavigate />;
     if (first === "my-responses") return <DonorMyResponses />;
+    if (first === "selected-requests") return <SelectedRequests />;
+    if (first === "donation-stats") return <DonorStatistics />;
+    if (first === "reminders") return <DonationReminders />;
+    if (first === "medical-info") return <MedicalInfo />;
+    if (first === "my-camp-registrations") return <MyCampRegistrations />;
+    if (first === "nearby-camps") return <NearbyCamps />;
+    if (first === "certificate") return <DonationCertificate />;
     if (first === "my-donations" || first === "donation-history") return <DonationHistory />;
     if (first === "blood-camps") return <DonorBloodCamps />;
     if (first === "requests" && second) return <RequestDetail requestId={second} />;
@@ -138,13 +191,20 @@ function PortalPage({ role, segments }) {
     if (!first || first === "dashboard") return <HospitalDashboard />;
     if (first === "create-request") return <CreateRequest />;
     if (first === "my-requests") return <HospitalMyRequests />;
+    if (first === "request-tracking") return <RequestTracking />;
+    if (first === "live-tracking") return <LiveTracking />;
     if (first === "find-donors") return <HospitalFindDonors />;
     if (first === "donor-responses") return <DonorResponses />;
     if (first === "hospital-network") return <HospitalNetwork />;
     if (first === "blood-transfers") return <BloodTransfers />;
     if (first === "inventory") return <HospitalInventory />;
     if (first === "blood-camps") return <HospitalCamps />;
+    if (first === "reports") return <HospitalReports />;
     if (first === "donation-history") return <DonationHistory />;
+    if (first === "send-hospital-request") return <SendHospitalRequest />;
+    if (first === "incoming-hospital-requests") return <IncomingHospitalRequests />;
+    if (first === "compare-donors" && second) return <DonorCompare />;
+    if (first === "requests" && second && third === "edit") return <EditRequest />;
     if (first === "requests" && second) return <RequestDetail requestId={second} />;
     return <HospitalDashboard />;
   }
@@ -154,6 +214,12 @@ function PortalPage({ role, segments }) {
     if (first === "inventory") return <BloodBankInventory />;
     if (first === "blood-collection") return <BloodCollection />;
     if (first === "blood-issues") return <BloodIssues />;
+    if (first === "stock-alerts") return <StockAlerts />;
+    if (first === "expiring-stock") return <ExpiringStock />;
+    if (first === "inquiries") return <Inquiries />;
+    if (first === "components") return <Components />;
+    if (first === "reservations") return <Reservations />;
+    if (first === "inventory-history") return <InventoryHistory />;
     if (first === "blood-transfers") return <BloodTransfers />;
     if (first === "reports") return <BloodBankReports />;
     return <BloodBankDashboard />;
@@ -180,6 +246,9 @@ function PortalPage({ role, segments }) {
     if (first === "camps") return <AdminCamps />;
     if (first === "transfers") return <AdminTransfers />;
     if (first === "verifications") return <AdminVerifications />;
+    if (first === "reported-requests") return <ReportedRequests />;
+    if (first === "reported-users") return <ReportedUsers />;
+    if (first === "donation-monitoring") return <DonationMonitoring />;
     if (first === "reports") return <AdminReports />;
     if (first === "audit-logs") return <AdminAuditLogs />;
     if (first === "settings") return <AdminSettings />;

@@ -1,4 +1,10 @@
-// Reusable, dependency-free UI primitives for the BloodLink frontend.
+// Reusable UI primitives for the BloodLink frontend.
+import { useToast } from "../contexts/ToastContext";
+import { downloadCSV, downloadExcel, printReport } from "../lib/export";
+
+function useToastCtx() {
+  return useToast();
+}
 
 export function Button({
   children,
@@ -149,6 +155,88 @@ export function SectionHeader({ title, subtitle, action }) {
         {subtitle && <p>{subtitle}</p>}
       </div>
       {action}
+    </div>
+  );
+}
+
+// Banner for pages whose backend endpoint is not yet implemented.
+// Keeps the frontend clearly "integration-ready" instead of silently faking data.
+export function DemoNotice({ children, endpoint }) {
+  return (
+    <div className="demo-notice" role="note">
+      <span className="demo-notice__icon">🔌</span>
+      <div>
+        <strong>Integration-ready:</strong>{" "}
+        {children}
+        {endpoint && <code className="demo-notice__endpoint">{endpoint}</code>}
+      </div>
+    </div>
+  );
+}
+
+// Small labelled step tracker used on tracking pages.
+export function StepTracker({ steps, current }) {
+  return (
+    <div className="step-tracker">
+      {steps.map((label, i) => {
+        const state = i < current ? "done" : i === current ? "active" : "todo";
+        return (
+          <div key={label} className={`step-tracker__step step-tracker__step--${state}`}>
+            <span className="step-tracker__dot">{i < current ? "✓" : i + 1}</span>
+            <span className="step-tracker__label">{label}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// Toggle switch row used in settings pages.
+export function ToggleRow({ label, description, checked, onChange }) {
+  return (
+    <div className="toggle-row">
+      <div className="toggle-row__text">
+        <span className="toggle-row__label">{label}</span>
+        {description && <span className="toggle-row__desc">{description}</span>}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        className={`toggle-row__switch ${checked ? "toggle-row__switch--on" : ""}`}
+        onClick={() => onChange(!checked)}
+      >
+        <span className="toggle-row__knob" />
+      </button>
+    </div>
+  );
+}
+
+// Toolbar of export actions (CSV / Excel / PDF) for reports pages.
+export function ExportBar({ rows, columns, name = "report", title = "Report", subtitle = "" }) {
+  const { notify } = useToastCtx();
+  if (!rows || rows.length === 0) return null;
+  return (
+    <div className="export-bar">
+      <span className="export-bar__label">Export:</span>
+      <button
+        className="btn btn--secondary btn--sm"
+        onClick={() => { downloadCSV(`${name}.csv`, rows, columns); notify("CSV downloaded.", "success"); }}
+      >
+        ⬇ CSV
+      </button>
+      <button
+        className="btn btn--secondary btn--sm"
+        onClick={() => { downloadExcel(`${name}.xls`, rows, columns, title); notify("Excel downloaded.", "success"); }}
+      >
+        ⬇ Excel
+      </button>
+      <button
+        className="btn btn--secondary btn--sm"
+        onClick={() => { const ok = printReport(title, rows, columns, subtitle); if (!ok) notify("Allow pop-ups to print the PDF.", "info"); }}
+      >
+        🖨 PDF
+      </button>
     </div>
   );
 }

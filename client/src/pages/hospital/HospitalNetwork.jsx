@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useToast } from "../../contexts/ToastContext";
+import { navigate } from "../../router/useRoute";
 import { Button, Card, EmptyState, SectionHeader, StatusBadge } from "../../components/ui";
 import { MapView, SearchBar, FilterSelect, StarRating, Modal, Breadcrumbs } from "../../components/kit";
 import { hospitals, coordinationMessages } from "../../lib/mockData";
@@ -117,9 +118,27 @@ export default function HospitalNetwork() {
             <div className="detail-row"><span className="detail-row__label">Units available</span><span className="detail-row__value">{selected.unitsAvailable}</span></div>
             <div className="detail-row"><span className="detail-row__label">Rating</span><span className="detail-row__value">{selected.rating} / 5</span></div>
           </div>
+          {/* Blood availability by group */}
+          {selected.groups && (
+            <div className="inventory-summary" style={{ marginTop: 14 }}>
+              <h3 style={{ fontSize: "0.95rem", fontWeight: 700 }}>Blood availability</h3>
+              <div className="inventory-grid">
+                {Object.entries(selected.groups).map(([g, units]) => (
+                  <div key={g} className="inventory-cell">
+                    <span className="inventory-cell__group">{g}</span>
+                    <span className="inventory-cell__units">{units}</span>
+                    <span className="muted-note">{units > 100 ? "good" : units > 50 ? "low" : "critical"}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="form-actions" style={{ marginTop: 16 }}>
             <Button onClick={() => sendEnquiry(selected)}>Send blood availability enquiry</Button>
-            <Button variant="secondary" onClick={() => setSelected(null)}>Close</Button>
+            <Button variant="secondary" onClick={() => navigate("/app/send-hospital-request", { to: selected.name })}>
+              Send blood request
+            </Button>
+            <Button variant="ghost" onClick={() => setSelected(null)}>Close</Button>
           </div>
         </Modal>
       )}

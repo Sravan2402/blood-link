@@ -108,6 +108,11 @@ export default function DonorDashboard() {
 
   const profileCompletion = 75;
 
+  // CRITICAL-urgency open requests, nearest first — the emergency panel.
+  const emergencyRequests = requests
+    .filter((r) => r.urgency === "CRITICAL")
+    .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+
   if (loading && !dashboard) return <Spinner label="Loading dashboard…" />;
 
   return (
@@ -130,7 +135,18 @@ export default function DonorDashboard() {
             <div>
               <h3>{user?.full_name}</h3>
               <p>{user?.email}</p>
-              <StatusBadge status={dashboard?.eligibility_status ? "OPEN" : "CANCELLED"} />
+              <div className="profile-summary__badges">
+                <span
+                  className="blood-pill"
+                  style={{
+                    background: `${bloodGroupColor(user?.blood_group || "O+")}1a`,
+                    color: bloodGroupColor(user?.blood_group || "O+"),
+                  }}
+                >
+                  🩸 {user?.blood_group || "—"}
+                </span>
+                <StatusBadge status={dashboard?.eligibility_status ? "OPEN" : "CANCELLED"} />
+              </div>
             </div>
           </div>
           <div className="profile-completion">
@@ -166,9 +182,47 @@ export default function DonorDashboard() {
         <StatCard label="Next eligible" value={formatDate(addWeeks(dashboard?.last_donation_date))} icon="⏭️" tone="info" />
         <StatCard label="Pending responses" value={dashboard?.pending_responses ?? 0} icon="⏳" tone="warning" />
         <StatCard label="Accepted donations" value={dashboard?.selected_donations ?? 0} icon="⭐" tone="success" />
+        <StatCard
+          label="Lives helped (est.)"
+          value={(dashboard?.total_units_donated ?? 0) * 3}
+          hint="Each donated unit can save up to 3 lives"
+          icon="❤️"
+          tone="primary"
+        />
       </div>
 
       {/* Nearby + matching requests */}
+      {emergencyRequests.length > 0 && (
+        <Card className="dash-card dash-card--alert-danger">
+          <div className="dash-card__head">
+            <h3>🚨 Emergency requests near you</h3>
+            <Button size="sm" variant="ghost" onClick={() => navigate("/app/find-blood")}>View all →</Button>
+          </div>
+          <div className="mini-request-list">
+            {emergencyRequests.slice(0, 3).map((r) => (
+              <button key={r.request_id} className="mini-request-row" onClick={() => navigate(`/app/requests/${r.request_id}`)}>
+                <span
+                  className="blood-pill"
+                  style={{
+                    background: `${bloodGroupColor(r.blood_group || "O+")}1a`,
+                    color: bloodGroupColor(r.blood_group || "O+"),
+                  }}
+                >
+                  🩸 {r.blood_group || "O+"}
+                </span>
+                <span className="mini-request-row__info">
+                  <strong>{r.hospital || r.city}</strong>
+                  <small>
+                    {r.city} · {r.units_required} unit(s) · needed by {formatDate(r.required_before)}
+                  </small>
+                </span>
+                <UrgencyBadge urgency={r.urgency} />
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+
       <div className="dash-row">
         <Card className="dash-card">
           <div className="dash-card__head">

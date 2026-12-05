@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { useToast } from "../../contexts/ToastContext";
-import { navigate } from "../../router/useRoute";
 import { Button, Card, EmptyState, SectionHeader, StatusBadge } from "../../components/ui";
-import { Avatar, FilterSelect, MapView, SearchBar } from "../../components/kit";
+import { Avatar, FilterSelect, MapView, Modal, SearchBar } from "../../components/kit";
 import { donors } from "../../lib/mockData";
 import { BLOOD_GROUPS, bloodGroupColor, formatDistance } from "../../lib/constants";
 
@@ -17,15 +16,25 @@ export default function FindDonors() {
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
   const [radius, setRadius] = useState(5);
+  const [sort, setSort] = useState("Priority");
+  const [onlyEligible, setOnlyEligible] = useState(false);
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [preview, setPreview] = useState(null);
 
   const filtered = useMemo(() => {
     return ALL_DONORS.filter((d) => {
       const matchesSearch = d.name.toLowerCase().includes(search.toLowerCase());
       const matchesGroup = !group || d.blood_group === group;
       const matchesRadius = d.distanceKm <= radius;
-      return matchesSearch && matchesGroup && matchesRadius;
-    }).sort((a, b) => b.priorityScore - a.priorityScore);
-  }, [search, group, radius]);
+      const matchesEligible = !onlyEligible || d.eligibility;
+      const matchesAvailable = !onlyAvailable || d.available;
+      return matchesSearch && matchesGroup && matchesRadius && matchesEligible && matchesAvailable;
+    }).sort((a, b) => {
+      if (sort === "Distance") return a.distanceKm - b.distanceKm;
+      if (sort === "Name") return a.name.localeCompare(b.name);
+      return (b.priorityScore || 0) - (a.priorityScore || 0);
+    });
+  }, [search, group, radius, sort, onlyEligible, onlyAvailable]);
 
   const mapMarkers = useMemo(
     () =>
@@ -58,6 +67,7 @@ export default function FindDonors() {
       <div className="filter-bar filter-bar--wrap">
         <SearchBar value={search} onChange={setSearch} placeholder="Search donors by name…" />
         <FilterSelect label="Blood group" value={group} onChange={setGroup} options={BLOOD_GROUPS} />
+        <FilterSelect label="Sort by" value={sort} onChange={setSort} options={["Priority", "Distance", "Name"]} allLabel="" />
         <label className="filter-select">
           <span className="filter-select__label">Radius ({radius} km)</span>
           <select className="input filter-select__input" value={radius} onChange={(e) => setRadius(Number(e.target.value))}>
@@ -67,6 +77,14 @@ export default function FindDonors() {
             <option value={15}>15 km</option>
             <option value={20}>20 km</option>
           </select>
+        </label>
+        <label className="field field--inline">
+          <input type="checkbox" checked={onlyEligible} onChange={(e) => setOnlyEligible(e.target.checked)} />
+          <span className="field__label">Eligible only</span>
+        </label>
+        <label className="field field--inline">
+          <input type="checkbox" checked={onlyAvailable} onChange={(e) => setOnlyAvailable(e.target.checked)} />
+          <span className="field__label">Available only</span>
         </label>
         <Button variant="secondary" onClick={expandRadius}>Expand radius</Button>
       </div>
@@ -94,7 +112,10 @@ export default function FindDonors() {
                 <div className="donor-card__footer">
                   <StatusBadge status={d.eligibility ? "OPEN" : "CANCELLED"} />
                   <StatusBadge status={d.available ? "COMPLETED" : "CANCELLED"} />
-                  <Button size="sm" onClick={() => navigate("/app/donor-responses")}>View profile</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setPreview(d)}>
+                    Preview profile
+                  </Button>
+                  <Button size="sm" onClick={() => setPreview(d)}>Contact</Button>
                 </div>
               </Card>
             ))}
@@ -110,6 +131,48 @@ export default function FindDonors() {
             <p className="map-note">📍 Hospital location at center. Markers show donors within {radius} km.</p>
           </Card>
         </div>
+      )}
+
+      {preview && (
+        <Modal
+          title="Donor Profile Preview"
+          onClose={() => setPreview(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setPreview(null)}>Close</Button>
+              <Button
+                onClick={() => {
+                  notify(`Contact request sent to ${preview.name}. They will respond via notifications.`, "success");
+                  setPreview(null);
+                }}
+              >
+                Request contact
+              </Button>
+            </>
+          }
+        >
+          <div className="profile-summary">
+            <Avatar name={preview.name} size={56} />
+            <div>
+              <h3>{preview.name}</h3>
+              <span className="blood-pill-sm" style={{ color: bloodGroupColor(preview.blood_group) }}>
+                🩸 {preview.blood_group}
+              </span>
+            </div>
+          </div>
+          <div className="detail-grid" style={{ marginTop: 12 }}>
+            <div className="detail-row"><span className="detail-row__label">City</span><span className="detail-row__value">{preview.city}</span></div>
+            <div className="detail-row"><span className="detail-row__label">Distance</span><span className="detail-row__value">{formatDistance(preview.distanceKm)}</span></div>
+            <div className="detail-row"><span className="detail-row__label">Last donation</span><span className="detail-row__value">{preview.lastDonation}</span></div>
+            <div className="detail-row"><span className="detail-row__label">Eligible</span><span className="detail-row__value">{preview.eligibility ? "Yes ✅" : "No ⚠️"}</span></div>
+            <div className="detail-row"><span className="detail-row__label">Available</span><span className="detail-row__value">{preview.available ? "Yes" : "No"}</span></div>
+            <div className="detail-row"><span className="detail-row__label">Priority score</span><span className="detail-row__value">{preview.priorityScore}</span></div>
+          </div>
+          <p className="muted-note">
+            Phone and email are shared only after the donor accepts your contact
+            request — privacy settings control what donors reveal.
+          </p>
+        </Modal>
       )}
     </div>
   );

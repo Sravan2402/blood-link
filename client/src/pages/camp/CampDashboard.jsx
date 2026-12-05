@@ -14,6 +14,12 @@ export default function CampDashboard() {
   const ongoing = bloodCamps.filter((c) => c.status === "ongoing").length;
   const totalRegistered = bloodCamps.reduce((a, c) => a + c.registered, 0);
   const totalCollected = campDonations.reduce((a, d) => a + d.units, 0);
+  // Seats still free across upcoming + ongoing camps.
+  const availableSeats = bloodCamps
+    .filter((c) => c.status !== "completed")
+    .reduce((a, c) => a + Math.max(0, (c.capacity || 0) - (c.registered || 0)), 0);
+  // Donors who actually attended = recorded camp donations.
+  const donorsAttended = campDonations.length;
 
   return (
     <div className="page">
@@ -51,9 +57,11 @@ export default function CampDashboard() {
         <StatCard label="Total camps" value={totalCamps} icon="🎪" tone="primary" />
         <StatCard label="Upcoming" value={upcoming} icon="📅" tone="info" />
         <StatCard label="Ongoing" value={ongoing} icon="⏱️" tone="success" />
-        <StatCard label="Registrations" value={totalRegistered} icon="📝" tone="neutral" />
-        <StatCard label="Units collected" value={totalCollected} icon="🩸" tone="primary" />
-        <StatCard label="Completed camps" value={bloodCamps.filter((c) => c.status === "completed").length} icon="✅" tone="success" />
+        <StatCard label="Registered donors" value={totalRegistered} icon="📝" tone="neutral" />
+        <StatCard label="Available seats" value={availableSeats} hint="Open capacity across active camps" icon="🪑" tone="info" />
+        <StatCard label="Donors attended" value={donorsAttended} hint="Checked in and donated" icon="✅" tone="success" />
+        <StatCard label="Completed donations" value={totalCollected} icon="🩸" tone="primary" />
+        <StatCard label="Completed camps" value={bloodCamps.filter((c) => c.status === "completed").length} icon="🏁" tone="success" />
       </div>
 
       <div className="dash-row">
