@@ -6,7 +6,6 @@ import { Avatar } from "./kit";
 import LucideIcon from "./LucideIcon";
 import MobileBottomNav from "./MobileBottomNav";
 import NotificationBell from "./NotificationBell";
-import EnableNotifications from "./EnableNotifications";
 
 export default function PortalLayout({ children }) {
   const { user, role, roleLabel, logout } = useAuth();
@@ -115,7 +114,6 @@ export default function PortalLayout({ children }) {
             />
           </div>
           <div className="topnav__actions">
-            <EnableNotifications />
             <NotificationBell />
             <div className="topnav__user" onClick={() => setMenuOpen((o) => !o)} role="button" tabIndex={0}>
               <Avatar name={user?.full_name} size={34} />
