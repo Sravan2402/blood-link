@@ -45,7 +45,7 @@ S = {
     "aaffil":   st("aaffil", fontName="Tinos-Italic", fontSize=9, leading=10.5, alignment=TA_CENTER),
     "amail":    st("amail", fontSize=9, leading=10.5, alignment=TA_CENTER),
     "abstract": st("abstract"),
-    "sect":     st("sect", fontName="Tinos-Bold", alignment=TA_CENTER, spaceBefore=12, spaceAfter=5),
+    "sect":     st("sect", fontName="Tinos-Bold", alignment=TA_CENTER, spaceBefore=9, spaceAfter=5),
     "sub":      st("sub", fontName="Tinos-BoldItalic", alignment=TA_LEFT, spaceBefore=9, spaceAfter=2),
     "body":     st("body", firstLineIndent=14.4),
     "num":      st("num", alignment=TA_LEFT, leftIndent=21.6, firstLineIndent=-14.4),
@@ -54,8 +54,8 @@ S = {
     "cap":      st("cap", fontSize=9, leading=10.5, alignment=TA_CENTER),
     "cell":     st("cell", fontSize=8, leading=9.5, alignment=TA_LEFT),
     "cellh":    st("cellh", fontName="Tinos-Bold", fontSize=8, leading=9.5, alignment=TA_LEFT),
-    "ref":      st("ref", fontSize=9, leading=10.6, alignment=TA_LEFT,
-                   leftIndent=18.1, firstLineIndent=-18.1, spaceAfter=5),
+    "ref":      st("ref", fontSize=9, leading=10.4, alignment=TA_LEFT,
+                   leftIndent=18.1, firstLineIndent=-18.1, spaceAfter=3),
 }
 
 def esc(t):
