@@ -29,7 +29,9 @@ npm run smoke
 | `DB_HOST` `DB_PORT` `DB_USER` `DB_PASSWORD` `DB_NAME` | alternative | discrete local Postgres variables |
 | `JWT_SECRET` | yes | signs the 4-hour JWTs |
 | `PORT` | no | default 5002 |
-| `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASSWORD` `SMTP_FROM` `SMTP_SECURE` | no | real email delivery for OTP. Absent → dev transport (code logged + returned in response for testing) |
+| `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASSWORD` `SMTP_FROM` `SMTP_SECURE` | no | real email delivery for OTP and outreach. Absent → dev transport (logged) |
+| `VAPID_PUBLIC_KEY` `VAPID_PRIVATE_KEY` `VAPID_SUBJECT` | no | Web Push delivery while the app is closed. Generate once: `npx web-push generate-vapid-keys`. Absent → dev transport |
+| `OUTREACH_MAX_FANOUT` `SMS_QUIET_START` `SMS_QUIET_END` `SCHEDULER_ENABLED` `OUTREACH_HOUR` | no | escalation guardrails + daily outreach scheduler (re-engagement, 90-day eligibility, camp reminders, inventory expiry) |
 | `TWILIO_ACCOUNT_SID` `TWILIO_AUTH_TOKEN` `TWILIO_FROM_NUMBER` | no | real SMS delivery (Twilio-compatible). Absent → dev transport |
 | `OTP_DEV_EXPOSE` | no | `false` hides dev OTP codes from API responses once gateways are live |
 | `REDIS_URL` | no | enables Redis: cluster-wide rate limiting, shared cache, WebSocket pub/sub fan-out. Absent → in-process fallbacks |
@@ -50,14 +52,14 @@ npm run smoke
 | Group | Base | Highlights |
 |---|---|---|
 | Auth | `/api/auth` | register (all 5 roles, auto email-OTP), login (verification gate), profile CRUD, `PATCH /password`, `PUT /preferences`, OTP: `verify/email[/request]`, `verify/phone[/request]`, `verify/status` |
-| Requests | `/api/blood-requests` | create/open/my/get, respond, responses, select, complete, cancel, `nearby-donors?radius&limit`, `find-donors`, donation history, certificates (`/certificates/donor`, `/:donationId`, public `/certificates/verify/:code`) |
+| Requests | `/api/blood-requests` | create (verification-gated: unverified facilities get `403 FACILITY_NOT_VERIFIED`), open/my/get, respond, responses, select, complete, cancel, `nearby-donors?radius&limit`, `find-donors`, donation history, certificates (`/certificates/donor`, `/:donationId`, public `/certificates/verify/:code`) |
 | Tracking | `/api/blood-requests/:id/tracking…` | `POST start`, `POST position`, `GET` watch, `PATCH sharing`, `POST arrived` — WebSocket mirrors it |
 | Dashboards | `/api/dashboard` | donor / hospital / admin, availability, location |
-| Notifications | `/api/notifications` | list, unread, read, read-all (+ WS push to `user:<id>` rooms) |
+| Notifications | `/api/notifications` | list, unread, read, read-all (+ WS push to `user:<id>` rooms); Web Push: `GET /vapid-public-key`, `POST /subscribe`, `POST /unsubscribe`; user's own out-of-app delivery log at `GET /deliveries` |
 | Blood bank | `/api/blood-banks` | inventory CRUD, alerts, expiring classification, movement history, alert settings, reservations (FIFO hold), inquiries, transfers, directory + `GET /me` |
 | Hospitals | `/api/hospitals` | directory, `GET /me`, hospital-to-hospital requests |
 | Camps | `/api/camps` | create/update (state machine), donor register/cancel, attendance, collections (writes donation history), organizer summary, donor registrations |
-| Admin | `/api/admin` | users (search/suspend), facility verification, content reports + moderation, audit logs, `POST /file-report` (any role) |
+| Admin | `/api/admin` | users (search/suspend), facility verification — `PATCH /facilities/verify` accepts `verified_via` (`ABDM_HFR` / `ERAKTKOSH` / `MANUAL` / `DOCUMENTS`) plus `abdm_facility_id` / `license_number` for a registry-backed audit trail; content reports + moderation, audit logs, `POST /file-report` (any role) |
 | Insights | `/api` | `GET /search`, `/insights/forecast`, `/insights/overview`, `/reports/hospital`, `/reports/blood-bank` |
 | Health | `/api/health` | liveness + DB latency |
 
@@ -80,6 +82,7 @@ npm run smoke
 
 - Donor geo query uses `idx_donor_geo` (bitmap index scan at 20k donors; **2.04 ms** query time in EXPLAIN ANALYZE).
 - Geo results are LIMIT-bound (`limit`, default 100) — payloads stay bounded.
+- **Facility trust ladder**: registration → dual OTP → admin verification backed by the ABDM Health Facility Registry (HFR ID), the eRaktKosh licensed-blood-bank registry (Form 28-B license), or manual document review — recorded as `verified_via` in the audit trail; unverified facilities cannot post requests.
 - Hot aggregations (dashboards, reports, insights, inventory summaries) go through a TTL cache: Redis when configured, in-process LRU otherwise.
 - Compression + helmet on; responses bounded; pool sized via `PGPOOL_MAX`.
 

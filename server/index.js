@@ -90,6 +90,10 @@ const instance = server.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
 });
 
+// daily out-of-app outreach jobs (re-engagement, eligibility, camp +
+// inventory reminders); no-op when SCHEDULER_ENABLED=0
+require("./services/schedulerService").start();
+
 // ---------- graceful shutdown ----------
 const shutdown = (signal) => {
   console.log(`\n${signal} received — closing server…`);

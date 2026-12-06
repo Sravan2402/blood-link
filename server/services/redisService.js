@@ -109,14 +109,30 @@ function subscribeRooms(onLocal) {
   const c = getClient();
   if (!c) return;
   if (!subscriber) {
-    subscriber = client.duplicate();
-    subscriber.subscribe(ROOM_CHANNEL);
-    subscriber.on("message", (_channel, raw) => {
-      try {
-        const { room, payload } = JSON.parse(raw);
-        onLocal(room, payload);
-      } catch { /* ignore malformed */ }
-    });
+    try {
+      subscriber = client.duplicate();
+      // subscriber errors are non-fatal (Redis may be briefly unreachable)
+      subscriber.on("error", () => {});
+      // subscribe() rejects (not throws) when the socket is dead — the
+      // .catch is what actually prevents an unhandled-rejection crash
+      Promise.resolve(subscriber.subscribe(ROOM_CHANNEL)).catch((err) => {
+        console.error("Redis pub/sub subscribe failed (local fan-out only):", err.message);
+        try { subscriber?.disconnect(); } catch { /* noop */ }
+        subscriber = null;
+      });
+      subscriber.on("message", (_channel, raw) => {
+        try {
+          const { room, payload } = JSON.parse(raw);
+          onLocal(room, payload);
+        } catch { /* ignore malformed */ }
+      });
+    } catch (err) {
+      // unreachable Redis must never take the API down at boot;
+      // retry on the next subscribeRooms call
+      console.error("Redis pub/sub unavailable (fan-out degrades to local):", err.message);
+      try { subscriber?.disconnect(); } catch { /* noop */ }
+      subscriber = null;
+    }
   }
 }
 
