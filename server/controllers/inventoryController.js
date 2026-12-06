@@ -1,6 +1,6 @@
 const pool = require("../config/db");
 const { audit } = require("../services/auditService");
-const { cached, cache } = require("../services/cacheService");
+const { cached, invalidatePrefix } = require("../services/cacheService");
 
 const COMPONENTS = ["WHOLE_BLOOD", "PACKED_CELLS", "PLASMA", "PLATELETS"];
 
@@ -60,7 +60,7 @@ const addUnits = async (req, res, next) => {
        VALUES ($1,$2,'ADDED',$3,$4,$5,$6,$7)`,
       [bankId, result.rows[0].unit_id, Number(units), blood_group, component, req.user.user_id, req.body.note || "Batch added"],
     );
-    cache.invalidate(`inventory:${bankId}`);
+    invalidatePrefix(`inventory:${bankId}`);
     await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: "INVENTORY_ADDED", entityType: "INVENTORY_UNIT", entityId: result.rows[0].unit_id, ip: req.ip });
     res.status(201).json({ success: true, message: "Units added", data: result.rows[0] });
   } catch (err) { next(err); }
@@ -89,7 +89,7 @@ const updateUnit = async (req, res, next) => {
        VALUES ($1,$2,$3,0,$4,$5,$6,$7)`,
       [bankId, unitId, allowed[status], unit.rows[0].blood_group, unit.rows[0].component, req.user.user_id, note || `Status → ${status}`],
     );
-    cache.invalidate(`inventory:${bankId}`);
+    invalidatePrefix(`inventory:${bankId}`);
     await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: `UNIT_${status}`, entityType: "INVENTORY_UNIT", entityId: Number(unitId), ip: req.ip });
     res.status(200).json({ success: true, message: "Unit updated", data: updated.rows[0] });
   } catch (err) { next(err); }
@@ -177,7 +177,7 @@ const updateAlertSettings = async (req, res, next) => {
              updated_at = NOW()`,
       [bankId, low_stock_threshold ?? null, expiry_warn_days ?? null],
     );
-    cache.invalidate(`inventory:${bankId}`);
+    invalidatePrefix(`inventory:${bankId}`);
     res.status(200).json({ success: true, message: "Alert settings saved" });
   } catch (err) { next(err); }
 };
@@ -241,7 +241,7 @@ const createReservation = async (req, res, next) => {
         [bank_id, hospitalId, request_id || null, blood_group, component, Number(units), note || null, String(hold_hours)],
       );
       await client.query("COMMIT");
-      cache.invalidate(`inventory:${bank_id}`);
+      invalidatePrefix(`inventory:${bank_id}`);
       await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: "RESERVATION_CREATED", entityType: "RESERVATION", entityId: created.rows[0].reservation_id, ip: req.ip });
       res.status(201).json({ success: true, message: "Reservation requested", data: created.rows[0] });
     } catch (e) {
@@ -323,7 +323,7 @@ const updateReservation = async (req, res, next) => {
     } finally {
       client.release();
     }
-    cache.invalidate(`inventory:${bankId}`);
+    invalidatePrefix(`inventory:${bankId}`);
     await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: `RESERVATION_${status}`, entityType: "RESERVATION", entityId: Number(reservationId), ip: req.ip });
     res.status(200).json({ success: true, message: `Reservation ${status.toLowerCase()}` });
   } catch (err) { next(err); }

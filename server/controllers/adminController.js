@@ -1,5 +1,6 @@
 const pool = require("../config/db");
 const { audit } = require("../services/auditService");
+const redis = require("../services/redisService");
 
 /* ---------------- user governance ---------------- */
 
@@ -48,6 +49,9 @@ const setUserStatus = async (req, res, next) => {
       [status, userId],
     );
     if (updated.rowCount === 0) { return res.status(404).json({ success: false, message: "User not found" }); }
+    // revoke existing JWTs immediately on suspend; clear the flag on re-activate
+    if (status === "SUSPENDED") await redis.denyUser(Number(userId));
+    else await redis.clearDeny(Number(userId));
     await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: `USER_${status}`, entityType: "USER", entityId: Number(userId), ip: req.ip });
     res.status(200).json({ success: true, message: `User ${status.toLowerCase()}`, data: updated.rows[0] });
   } catch (err) { next(err); }

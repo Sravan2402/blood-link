@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { cached, invalidatePrefix } = require("../services/cacheService");
 const { audit } = require("../services/auditService");
 const { createNotification } = require("../services/notificationService");
 
@@ -11,7 +12,11 @@ async function getOrganizerId(userId) {
 const listCamps = async (req, res, next) => {
   try {
     const { city, status, upcoming } = req.query;
-    const rows = await pool.query(
+    // public browse view — 30s cache, invalidated on camp create/update
+    const rows = await cached(
+      `camps:${city || "*"}:${status || "*"}:${upcoming || "*"}`,
+      30_000,
+      () => pool.query(
       `SELECT c.camp_id, c.title, c.description, c.venue, c.city, c.state, c.latitude, c.longitude,
               c.start_at, c.end_at, c.capacity, c.booked, c.status,
               o.organization_name, u.full_name AS organizer_name
@@ -22,8 +27,9 @@ const listCamps = async (req, res, next) => {
          AND ($2::varchar IS NULL OR c.status = $2)
          AND ($3::boolean IS NULL OR ($3 AND c.start_at > NOW()) OR (NOT $3))
        ORDER BY c.start_at ASC LIMIT 100`,
-      [city || null, status || null, upcoming === "true" ? true : upcoming === "false" ? false : null],
-    );
+        [city || null, status || null, upcoming === "true" ? true : upcoming === "false" ? false : null],
+      ),
+      );
     res.status(200).json({ success: true, count: rows.rowCount, camps: rows.rows });
   } catch (err) { next(err); }
 };
@@ -46,6 +52,7 @@ const createCamp = async (req, res, next) => {
        start_at, end_at, Number(capacity)],
     );
     await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: "CAMP_CREATED", entityType: "CAMP", entityId: created.rows[0].camp_id, ip: req.ip });
+    invalidatePrefix("camps:"); // new camp appears in browse lists
     res.status(201).json({ success: true, message: "Camp created", data: created.rows[0] });
   } catch (err) { next(err); }
 };
@@ -84,6 +91,7 @@ const updateCamp = async (req, res, next) => {
        status || null, campId],
     );
     await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: "CAMP_UPDATED", entityType: "CAMP", entityId: Number(campId), metadata: { status }, ip: req.ip });
+    invalidatePrefix("camps:");
     res.status(200).json({ success: true, message: "Camp updated", data: updated.rows[0] });
   } catch (err) { next(err); }
 };
