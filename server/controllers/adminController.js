@@ -86,25 +86,53 @@ const listFacilities = async (req, res, next) => {
 
 const verifyFacility = async (req, res, next) => {
   try {
-    const { actor_role, facility_id, status, review_note } = req.body;
+    const { actor_role, facility_id, status, review_note, abdm_facility_id, license_number, verified_via } = req.body;
     if (!actor_role || !facility_id || !["APPROVED", "REJECTED"].includes(status)) {
       return res.status(400).json({ success: false, message: "actor_role, facility_id and status (APPROVED|REJECTED) are required" });
     }
     const table = { HOSPITAL: ["hospitals", "hospital_id"], BLOOD_BANK: ["blood_banks", "bank_id"], CAMP_ORGANIZER: ["camp_organizers", "organizer_id"] }[actor_role];
     if (!table) { return res.status(400).json({ success: false, message: "actor_role must be HOSPITAL, BLOOD_BANK or CAMP_ORGANIZER" }); }
 
+    const via = ["ABDM_HFR", "ERAKTKOSH", "MANUAL", "DOCUMENTS"].includes(verified_via) ? verified_via : "MANUAL";
+
+    // Registry-backed columns exist only on hospitals and blood banks;
+    // build the SET list dynamically so every bind parameter is used.
+    const sets = ["verified = $1"];
+    const params = [status === "APPROVED", facility_id];
+    if (actor_role === "HOSPITAL") {
+      sets.push(
+        `abdm_facility_id = $${params.length + 1}`,
+        `license_number = $${params.length + 2}`,
+        `verified_via = $${params.length + 3}`,
+      );
+      params.push(abdm_facility_id || null, license_number || null, via);
+    } else if (actor_role === "BLOOD_BANK") {
+      sets.push(
+        `license_number = $${params.length + 1}`,
+        `verified_via = $${params.length + 2}`,
+      );
+      params.push(license_number || null, via);
+    }
+
     const updated = await pool.query(
-      `UPDATE ${table[0]} SET verified = $1 WHERE ${table[1]} = $2 RETURNING *`,
-      [status === "APPROVED", facility_id],
+      `UPDATE ${table[0]} SET ${sets.join(", ")} WHERE ${table[1]} = $2 RETURNING *`,
+      params,
     );
     if (updated.rowCount === 0) { return res.status(404).json({ success: false, message: "Facility not found" }); }
+
+    const verificationTrail = [
+      review_note || null,
+      via !== "MANUAL" ? `verified_via=${via}` : null,
+      abdm_facility_id ? `ABDM HFR ID=${abdm_facility_id}` : null,
+      license_number ? `license=${license_number}` : null,
+    ].filter(Boolean).join("; ");
 
     await pool.query(
       `INSERT INTO facility_verifications (actor_user_id, actor_role, facility_id, facility_name, status, reviewed_by, review_note, reviewed_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())`,
       [updated.rows[0].user_id, actor_role, facility_id,
        updated.rows[0].hospital_name || updated.rows[0].bank_name || updated.rows[0].organization_name || null,
-       status, req.user.user_id, review_note || null],
+       status, req.user.user_id, verificationTrail],
     );
 
     const owner = await pool.query("SELECT user_id FROM users WHERE user_id=$1", [updated.rows[0].user_id]);

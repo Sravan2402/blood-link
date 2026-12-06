@@ -1,5 +1,9 @@
 const pool = require("../config/db.js");
 const { createNotification } = require("../services/notificationService");
+const {
+  deliverToMany,
+  deliverToUser,
+} = require("../services/outboundService");
 const { findNearbyDonors } = require("../services/donorMatchingService");
 const createBloodRequest = async (req, res) => {
   try {
@@ -40,7 +44,7 @@ const createBloodRequest = async (req, res) => {
     }
 
     const hospital = await pool.query(
-      "SELECT hospital_id FROM hospitals WHERE user_id = $1",
+      "SELECT hospital_id, verified FROM hospitals WHERE user_id = $1",
       [userId],
     );
 
@@ -48,6 +52,17 @@ const createBloodRequest = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: "Hospital not found",
+      });
+    }
+
+    // Verification gate: a facility must be verified (ABDM HFR /
+    // eRaktKosh / admin document review) before it can reach donors.
+    if (!hospital.rows[0].verified) {
+      return res.status(403).json({
+        success: false,
+        code: "FACILITY_NOT_VERIFIED",
+        message:
+          "Your facility is not verified yet. Submit your ABDM Facility ID (HFR) or registration documents and wait for admin approval before posting requests.",
       });
     }
 
@@ -117,6 +132,40 @@ const createBloodRequest = async (req, res) => {
           notificationError,
         );
       }
+    }
+
+    // Out-of-app escalation: reach donors who are NOT in the app right
+    // now — Web Push (works when the browser/PWA is closed) plus SMS for
+    // urgent requests and an email trail. Idempotent per donor/request.
+    try {
+      await deliverToMany(
+        matchingDonors.map((donor) => ({
+          userId: donor.user_id,
+          vars: { distanceKm: Number(donor.distance_km) },
+        })),
+        {
+          priority: bloodRequest.urgency, // CRITICAL → +SMS+email, HIGH → +SMS
+          templateKey: "request_new",
+          refType: "blood_request",
+          refId: bloodRequest.request_id,
+          compose: (vars) => {
+            const km = Number.isFinite(vars.distanceKm)
+              ? ` (~${vars.distanceKm.toFixed(1)} km away)`
+              : "";
+            return {
+              title: `${bloodRequest.blood_group} blood needed in ${bloodRequest.city}`,
+              body: `${bloodRequest.urgency} request${km}. Open BloodLink to respond.`,
+              url: "/donor/selected-requests",
+              tag: `request:${bloodRequest.request_id}`,
+              smsText: `BloodLink ${bloodRequest.urgency}: ${bloodRequest.blood_group} needed in ${bloodRequest.city}${km}. Respond in the app.`,
+              emailSubject: `Urgent: ${bloodRequest.blood_group} blood needed in ${bloodRequest.city}`,
+              emailText: `A ${bloodRequest.urgency.toLowerCase()} request for ${bloodRequest.blood_group} blood was posted in ${bloodRequest.city}${km}. If you are available, open BloodLink and respond — every minute matters.`,
+            };
+          },
+        },
+      );
+    } catch (outreachError) {
+      console.error("Outreach fan-out failed:", outreachError);
     }
 
     res.status(201).json({
@@ -737,6 +786,24 @@ const bloodAccepted = async (req, res) => {
     } catch (notificationError) {
       console.error("Selected donor notification failed:", notificationError);
     }
+
+    // Out-of-app escalation for the selected donor (they must act NOW)
+    try {
+      const selectedDonor = donorDetails.rows[0];
+      await deliverToUser(selectedDonor.user_id, {
+        priority: "HIGH",
+        templateKey: "request_selected",
+        refType: "blood_request",
+        refId: response.request_id,
+        title: "You were selected — please confirm",
+        body: `You were selected for the ${selectedDonor.blood_group} request. Respond now to confirm your donation.`,
+        url: "/donor/selected-requests",
+        tag: `request:${response.request_id}`,
+        smsText: `BloodLink: You were SELECTED for the ${selectedDonor.blood_group} request. Open the app to confirm.`,
+      });
+    } catch (outreachError) {
+      console.error("Selected donor outreach failed:", outreachError);
+    }
     // 12. Return response
     return res.status(200).json({
       success: true,
@@ -897,6 +964,23 @@ const completeBloodRequest = async (req, res) => {
       });
     } catch (notificationError) {
       console.error("Donor completion notification failed:", notificationError);
+    }
+
+    // Out-of-app: thank-you + certificate-ready nudge (drives re-engagement)
+    try {
+      await deliverToUser(donorUserId, {
+        priority: "MEDIUM",
+        templateKey: "donation_completed",
+        refType: "blood_request",
+        refId: requestId,
+        title: "Donation completed — thank you! 🩸",
+        body: "Your donation can save up to 3 lives. Your certificate is ready in the app.",
+        url: "/donor/certificates",
+        emailSubject: "Thank you for your blood donation",
+        emailText: `The ${request.blood_group} request was completed with your help. Download your donation certificate from BloodLink → Certificates. You will be eligible to donate again 90 days from today.`,
+      });
+    } catch (outreachError) {
+      console.error("Donor completion outreach failed:", outreachError);
     }
 
     // Notify hospital

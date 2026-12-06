@@ -127,7 +127,12 @@ function initWebSocket(server) {
   console.log("🔌 WebSocket server ready at /ws");
 
   // Relay messages published by OTHER instances (Redis pub/sub) to local rooms.
-  redis.subscribeRooms((room, payload) => sendToLocal(room, payload));
+  // Fail-soft: an unreachable Redis only degrades fan-out to local rooms.
+  try {
+    redis.subscribeRooms((room, payload) => sendToLocal(room, payload));
+  } catch (err) {
+    console.error("Redis fan-out disabled:", err.message);
+  }
 
   return wss;
 }

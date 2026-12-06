@@ -83,6 +83,17 @@ async function main() {
   });
   check("second HOSPITAL created", Boolean(hospital2.token));
 
+  // verification gate: unverified facilities cannot post requests
+  const gate = await req("POST", "/api/blood-requests", {
+    token: hospital2.token,
+    body: {
+      blood_group: "A+", units_required: 1, patient_name: "Gate Test", patient_age: 40,
+      patient_gender: "MALE", city: "Ibrahimpatnam", hospital_address: "Sunrise",
+      urgency: "HIGH", required_before: new Date(Date.now() + 86400e3).toISOString(),
+    },
+  });
+  check("unverified facility blocked from requests (ABDM gate)", gate.status === 403 && gate.json.code === "FACILITY_NOT_VERIFIED");
+
   const bank = await createUser("BLOOD_BANK", {
     full_name: "Red Cross Bank", email: `bank-${SUFFIX}@bloodlink.dev`, phone: "+919000000004",
     bank_name: "Red Cross Blood Bank", license_number: `TS-BANK-${SUFFIX}`,
@@ -151,9 +162,22 @@ async function main() {
 
   const verifyHosp = await req("PATCH", "/api/admin/facilities/verify", {
     token: admin.token,
-    body: { actor_role: "HOSPITAL", facility_id: HOSPITAL_ID, status: "APPROVED", review_note: "License checked" },
+    body: {
+      actor_role: "HOSPITAL", facility_id: HOSPITAL_ID, status: "APPROVED",
+      review_note: "Registry match confirmed", verified_via: "ABDM_HFR",
+      abdm_facility_id: `HFR-TS-${SUFFIX}`, license_number: `TS28B-${SUFFIX}`,
+    },
   });
-  check("admin verifies facility", verifyHosp.status === 200);
+  check("admin verifies facility (ABDM HFR path)", verifyHosp.status === 200);
+
+  const verifyBank = await req("PATCH", "/api/admin/facilities/verify", {
+    token: admin.token,
+    body: {
+      actor_role: "BLOOD_BANK", facility_id: BANK_ID, status: "APPROVED",
+      verified_via: "ERAKTKOSH", license_number: `TS28B-BANK-${SUFFIX}`,
+    },
+  });
+  check("admin verifies blood bank (eRaktKosh path)", verifyBank.status === 200);
 
   const users = await req("GET", "/api/admin/users?q=bulk", { token: admin.token });
   check("admin user search", users.status === 200 && users.json.count >= 5);
@@ -178,6 +202,21 @@ async function main() {
   check("hospital creates blood request", created.status === 201 && Boolean(created.json.data?.request_id));
   check("nearby donors notified at creation", created.json.notified_donors >= 1);
   const requestId = created.json.data.request_id;
+
+  // push subscription endpoints (journal assertion runs after completion)
+  const pushSub = await req("POST", "/api/notifications/subscribe", {
+    token: donor.token,
+    body: {
+      endpoint: `https://fcm.googleapis.com/fcm/send/smoke-${SUFFIX}`,
+      keys: { p256dh: "BSmokeP256dhKey_smoke_test_value", auth: "SmokeAuthKey" },
+    },
+  });
+  check("web push subscription stored", pushSub.status === 201 && Boolean(pushSub.json.data?.sub_id));
+  const pushUnsub = await req("POST", "/api/notifications/unsubscribe", {
+    token: donor.token,
+    body: { endpoint: `https://fcm.googleapis.com/fcm/send/smoke-${SUFFIX}` },
+  });
+  check("web push unsubscribe works", pushUnsub.status === 200);
 
   const nearby = await req("GET", `/api/blood-requests/${requestId}/nearby-donors?radius=15`, { token: hospital.token });
   check("nearby-donors returns geospatial matches", nearby.status === 200 && nearby.json.donors?.length >= 3);
@@ -407,6 +446,18 @@ async function main() {
   });
   check("suspended user cannot log in", suspendedLogin.status === 403);
   await req("PATCH", `/api/admin/users/${donor.user?.user_id}/status`, { token: admin.token, body: { status: "ACTIVE" } });
+
+  /* ---------- out-of-app outreach ladder (after full lifecycle) ---------- */
+  // by now the donor has passed through selection (push+sms), completion
+  // (push+email) and the fan-out cap window — all three channels journaled
+  const deliveries = await req("GET", "/api/notifications/deliveries", { token: donor.token });
+  check(
+    "out-of-app outreach journaled (push/sms/email)",
+    deliveries.status === 200 &&
+      ["push", "sms", "email"].every((ch) =>
+        deliveries.json.data?.some((d) => d.channel === ch),
+      ),
+  );
 
   /* ---------- summary ---------- */
   console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);

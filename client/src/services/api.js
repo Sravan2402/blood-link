@@ -34,4 +34,25 @@ api.interceptors.response.use(
   },
 );
 
+// ---- Out-of-app outreach (Web Push subscription + delivery journal) ----
+
+// VAPID public key from the backend (null when push is not configured).
+export async function getVapidPublicKey() {
+  const res = await api.get("/notifications/vapid-public-key");
+  return res.data.publicKey;
+}
+
+export async function subscribePush(subscription) {
+  const res = await api.post("/notifications/subscribe", {
+    endpoint: subscription.endpoint,
+    keys: subscription.toJSON().keys,
+  });
+  return res.data;
+}
+
+export async function unsubscribePush(endpoint) {
+  const res = await api.post("/notifications/unsubscribe", { endpoint });
+  return res.data;
+}
+
 export default api;

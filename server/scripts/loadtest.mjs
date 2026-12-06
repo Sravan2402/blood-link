@@ -24,6 +24,10 @@ async function createUser(role, f) {
 }
 const hospital = await createUser("HOSPITAL", { full_name: "Load Hospital", email: `load-h-${S}@x.dev`, phone: "+919622220001", hospital_name: "Load Hospital", registration_number: `LH-${S}` });
 await req("PUT", "/api/auth/profile", { token: hospital, body: { latitude: 17.4235, longitude: 78.4450, city: "Ibrahimpatnam" } });
+// verification gate: the facility must be verified before it can post requests
+const ltAdmin = await createUser("ADMIN", { full_name: "Load Admin", email: `load-a-${S}@x.dev`, phone: "+919622220099" });
+const ltFac = await req("GET", "/api/hospitals/me", { token: hospital });
+await req("PATCH", "/api/admin/facilities/verify", { token: ltAdmin, body: { actor_role: "HOSPITAL", facility_id: ltFac.json.hospital?.hospital_id, status: "APPROVED", verified_via: "ABDM_HFR", abdm_facility_id: `HFR-LT-${S}` } });
 // seed 400 donors with coords so the geo query does real work
 const client = new Client({ connectionString: "postgres://postgres:sravan@127.0.0.1:55432/bloodlink" });
 await client.connect();
