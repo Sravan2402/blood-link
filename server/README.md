@@ -91,9 +91,9 @@ npm run smoke
 | Concern | Now (single instance) | With `REDIS_URL` |
 |---|---|---|
 | Rate limiting | in-process sliding window | cluster-wide sorted-set window |
-| Cache | in-process LRU+TTL | shared cache + short local mirror |
+| Cache | in-process LRU+TTL (dashboards, reports, inventory, **nearby-donors**, **open requests**, **search**, **camps**) | shared cache + short local mirror, write-point prefix invalidation |
 | WebSocket rooms | same-process broadcast | Redis Pub/Sub fan-out across instances |
-| Sessions/JWT | stateless 4h tokens | (optional) blacklist on logout/suspend |
+| Sessions/JWT | status recheck per request (DB) | denylist (`bl:deny:user:<id>`) — suspension / password change revokes tokens instantly, zero DB cost |
 
 Run N instances behind a load balancer once `REDIS_URL` is set — no code
 changes; sticky sessions are unnecessary because all journey state is in

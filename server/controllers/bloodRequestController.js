@@ -5,6 +5,7 @@ const {
   deliverToUser,
 } = require("../services/outboundService");
 const { findNearbyDonors } = require("../services/donorMatchingService");
+const { cached, invalidatePrefix } = require("../services/cacheService");
 const createBloodRequest = async (req, res) => {
   try {
     const {
@@ -168,6 +169,7 @@ const createBloodRequest = async (req, res) => {
       console.error("Outreach fan-out failed:", outreachError);
     }
 
+    invalidatePrefix("open:"); // new request appears in the donor browse view
     res.status(201).json({
       success: true,
       message: "Blood request created successfully",
@@ -377,7 +379,10 @@ const getOpenBloodRequests = async (req, res) => {
         message: "Only donors can access open blood requests",
       });
     }
-    const result = await pool.query(
+    // short-TTL cache: the donor browse view changes only on
+    // create/complete/cancel, which invalidate the "open:" prefix
+    const result = await cached("open:reqs", 10_000, () =>
+      pool.query(
       `SELECT
           request_id,
           hospital_id,
@@ -402,6 +407,7 @@ const getOpenBloodRequests = async (req, res) => {
            WHEN urgency = 'LOW' THEN 4
          END,
          created_at DESC`,
+      ),
     );
     return res.status(200).json({
       success: true,
@@ -999,6 +1005,8 @@ const completeBloodRequest = async (req, res) => {
       );
     }
     // 9. Response
+    invalidatePrefix("open:");
+    invalidatePrefix("nearby:"); // donor eligibility may have changed
     return res.status(200).json({
       success: true,
       message: "Blood request completed successfully.",
@@ -1130,6 +1138,7 @@ const cancelBloodRequest = async (req, res) => {
     }
 
     // 8. Response
+    invalidatePrefix("open:");
     return res.status(200).json({
       success: true,
       message: "Blood request cancelled successfully.",
@@ -1296,7 +1305,13 @@ const nearbyDonors = async (req, res) => {
     }
 
     const limit = Math.min(Number(req.query.limit || 100), 500);
-    const { donors } = await findNearbyDonors(requestId, radiusKm, limit);
+    // short-TTL cache: identical bursts (hospital refreshing the search
+    // panel) hit the cache instead of recomputing geo rankings
+    const { donors } = await cached(
+      `nearby:${requestId}:${radiusKm}:${limit}`,
+      10_000,
+      () => findNearbyDonors(requestId, radiusKm, limit),
+    );
 
     return res.status(200).json({
       success: true,

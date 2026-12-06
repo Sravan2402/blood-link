@@ -136,7 +136,33 @@ function subscribeRooms(onLocal) {
   }
 }
 
+
+// ---------- session denylist (suspension / password change) ----------
+// A suspended user or a password change must invalidate existing JWTs
+// immediately, not wait out the 4-hour token TTL. Key: bl:deny:user:<id>.
+
+/** Deny every token of a user for ttlS seconds (default = token lifetime). */
+async function denyUser(userId, ttlS = 4 * 3600) {
+  if (!enabled()) return;
+  try { await client.set(`bl:deny:user:${userId}`, "1", "EX", ttlS); } catch { /* fail-soft */ }
+}
+
+/** Clear a user's denylist entry (e.g. re-activation). */
+async function clearDeny(userId) {
+  if (!enabled()) return;
+  try { await client.del(`bl:deny:user:${userId}`); } catch { /* fail-soft */ }
+}
+
+/** True when the user's tokens were revoked. Fails open on Redis errors. */
+async function isDenied(userId) {
+  if (!enabled()) return false;
+  try { return Boolean(await client.get(`bl:deny:user:${userId}`)); } catch { return false; }
+}
+
 module.exports = {
+  denyUser,
+  clearDeny,
+  isDenied,
   enabled,
   getClient,
   cacheGet,

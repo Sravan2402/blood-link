@@ -56,4 +56,14 @@ async function cached(key, ttlMs, loader) {
   return value;
 }
 
-module.exports = { cache, cached };
+/** Drop every local entry whose key starts with prefix (+ Redis SCAN drop). */
+function invalidatePrefix(prefix) {
+  for (const key of [...cache.map.keys()]) {
+    if (key.startsWith(prefix)) cache.map.delete(key);
+  }
+  if (redis.enabled()) {
+    redis.cacheInvalidate(prefix).catch(() => { /* fail-soft */ });
+  }
+}
+
+module.exports = { cache, cached, invalidatePrefix };

@@ -1,6 +1,7 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const pool = require("../config/db");
+const redis = require("../services/redisService");
 const dotenv = require("dotenv");
 const { issueOtp } = require("../services/otpService");
 const { audit } = require("../services/auditService");
@@ -493,6 +494,9 @@ const changePassword = async (req, res) => {
       return res.status(401).json({ success: false, message: "Current password is incorrect" });
     }
     const hashed = await bcrypt.hash(new_password, 10);
+
+    // password changed → every existing token for this user is revoked now
+    await redis.denyUser(req.user.user_id);
     await pool.query("UPDATE users SET password_hash=$1, updated_at=NOW() WHERE user_id=$2", [hashed, req.user.user_id]);
     await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: "PASSWORD_CHANGED", entityType: "USER", entityId: req.user.user_id, ip: req.ip });
     return res.status(200).json({ success: true, message: "Password updated successfully" });

@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { cached } = require("../services/cacheService");
 
 /**
  * Global search — one endpoint, role-aware results, LIMIT-bounded,
@@ -12,6 +13,9 @@ const globalSearch = async (req, res, next) => {
     }
     const like = `%${q}%`;
     const role = req.user.role;
+
+    // short-TTL cache: search is advisory data, 30s staleness is invisible
+    const results = await cached(`search:${role}:${q.toLowerCase()}`, 30_000, async () => {
 
     const requests = ["ADMIN", "HOSPITAL", "DONOR"].includes(role)
       ? await pool.query(
@@ -51,16 +55,19 @@ const globalSearch = async (req, res, next) => {
       [like],
     );
 
-    res.status(200).json({
-      success: true,
-      query: q,
-      results: {
+      return {
         requests: requests.rows,
         donors: donors.rows,
         hospitals: hospitals.rows,
         blood_banks: banks.rows,
         camps: camps.rows,
-      },
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      query: q,
+      results,
     });
   } catch (err) { next(err); }
 };

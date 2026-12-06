@@ -430,6 +430,7 @@ async function main() {
     body: { email: `ravi-${SUFFIX}@bloodlink.dev`, password: "N3wStrong!Pass", role: "DONOR" },
   });
   check("login with new password", reLogin.status === 200);
+  donor.token = reLogin.json.token; // password change revoked the old JWT
 
   const prefs = await req("PUT", "/api/auth/preferences", {
     token: donor.token,
