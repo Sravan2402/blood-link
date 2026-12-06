@@ -98,8 +98,10 @@ npm run smoke
 Run N instances behind a load balancer once `REDIS_URL` is set — no code
 changes; sticky sessions are unnecessary because all journey state is in
 PostgreSQL. Notifications/OTP delivery can move to queues (BullMQ) later.
-OTP codes stay in PostgreSQL (auditable, 5-min TTL, bcrypt-hashed, max 5
-attempts) — intentionally not Redis-only.
+OTP codes live in Redis with a 5-minute TTL (bcrypt-hashed, max 5 attempts,
+60 s resend cooldown) or in an in-process fallback map — never in PostgreSQL
+(the `otp_codes` table was dropped in migration 012; verification outcomes
+remain auditable through the `users.email_verified/phone_verified` flags).
 
 ## Smoke & load tests
 
