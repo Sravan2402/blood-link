@@ -1,4 +1,4 @@
-# BloodLink: A Full-Stack Role-Based Platform for Emergency Blood Request Management, Geospatial Donor Matching, and Live Donation Tracking
+# BloodLink: A Full-Stack Role-Based Platform for Donor Matching and Emergency Blood Request Management
 
 **Gajula Siri Chandana**
 Department of Computer Science and Engineering
@@ -12,347 +12,271 @@ CVR College of Engineering
 Ibrahimpatnam, Telangana, India
 sirasravankumar@gmail.com
 
-## Abstract—Emergency treatment often depends on how quickly compatible blood can be arranged, yet the search for a willing donor is still carried out through phone calls, chat groups, and manually maintained lists. These informal channels make it difficult to weigh blood group, distance, availability, and donation history together, and they leave hospitals without a dependable view of where a request stands. This paper presents the completed BloodLink platform, a full-stack web application that coordinates emergency blood requests across five user roles: donor, hospital, blood bank, camp organizer, and administrator. Hospitals raise structured requests specifying blood group, units, patient details, urgency, deadline, and location; candidate donors are filtered by compatibility and proximity computed with the Haversine formula, expanded through a progressive search radius, and ordered by a weighted priority score. After selection, live tracking streams the donor's position, remaining distance, and estimated arrival to the hospital over a WebSocket channel with a REST polling fallback, until arrival is confirmed. The platform further provides blood bank inventory control with component-wise stock, expiry classification, FIFO reservations, and inter-bank transfers; camp management with registration, attendance, and recorded collections; a notification center backed by an out-of-app escalation path—Web Push delivered while the application is closed, SMS, and email—keyed by request urgency under a deduplication journal and night-time quiet hours, plus a daily scheduler for re-engagement, 90-day eligibility, camp, and inventory-expiry outreach; facility verification backed by the ABDM Health Facility Registry with a hard gate on request creation, donation certificates with public verification; and analytics with CSV, Excel, and PDF export—delivered as an installable Progressive Web App whose service worker provides offline shell access and deep-linked notifications. The system is implemented with React.js, Node.js with Express.js, and PostgreSQL, secured by JSON Web Token authentication, bcrypt hashing, dual-channel OTP verification, and role-based access control, with rate limiting, hot-read caching, instant session revocation, and WebSocket fan-out encapsulated behind a Redis-optional layer. A 178-item functional master list across twelve categories is fully implemented and verified by a 76-check automated end-to-end regression suite, and load testing of the 93-endpoint REST API over a 20,038-donor database—together with EXPLAIN analysis showing a 2.04 ms geospatial matching query at that scale and a result cache lifting the matching endpoint from 38 to 1,152 requests per second under repeated queries—establishes the performance baseline of the completed system.
+## Abstract—Emergency treatment often depends on how quickly compatible blood can be arranged, yet the search for a willing donor is still carried out through phone calls, chat groups, and manually maintained lists that cannot weigh blood group, distance, and availability together. This paper presents BloodLink, a role-based web platform that carries an emergency blood request through its complete lifecycle—creation, donor discovery, donor responses, hospital selection, completion, and durable history—for five stakeholder roles: donor, hospital, blood bank, camp organizer, and administrator. Candidate donors are filtered by blood group, availability, and eligibility, measured by great-circle distance from stored profile coordinates, searched through progressively widening radii (2–20 km), and ordered by a transparent priority score; a composite geospatial index and a bounding-box pre-filter support the hot search path. Ephemeral state—short-TTL query caches, one-time passwords, session denylists, rate-limit windows, and notification fan-out—resides in an optional Redis layer, while PostgreSQL remains the sole durable store. On a 20,126-donor dataset, Autocannon tests at 1, 10, and 25 connections show the cached nearby-donor endpoint sustaining 990–1,664 requests per second with worst-trial P99 latency of 2–30 ms, versus 36.6–68.6 requests per second with the cache bypassed, and EXPLAIN ANALYZE places the indexed 2 km search at 6.6 ms median. The React client ships as a standalone demonstration artifact; no production deployment or trained predictive model is claimed.
 
-## Keywords—Blood Donation, Emergency Blood Request, Donor Matching, Geospatial Search, Haversine Distance, Live Location Tracking, WebSocket, Web Push Notification, Role-Based Access Control, Inventory Management, PostgreSQL, Redis, REST API
+## Keywords—Blood Donation, Emergency Blood Request, Donor Matching, Geospatial Search, Haversine Distance, Role-Based Access Control, Redis, PostgreSQL, REST API, Autocannon
 
-## I. INTRODUCTION
+## I. Introduction
 
 Blood supports an extensive range of clinical activity, from trauma resuscitation and surgery to obstetric emergencies. When such needs arise unexpectedly, the speed with which a compatible and willing donor can be located becomes part of the quality of care itself. In routine practice, however, that search rarely runs through a coordinated system: hospital staff telephone acquaintances, broadcast messages in chat groups, and consult hand-maintained contact lists, so no single view exists of who is available, how near, how eligible, or how a given request is progressing.
 
-Prior work has demonstrated that digital platforms can improve donor registration, communication, and search. What remains scarce is a single system that carries an emergency request through its entire life—creation, donor discovery, responses, selection, physical travel of the donor to the facility, completion, and durable record keeping—while also serving the other parties that participate in blood availability: blood banks that hold stock, organizers who run donation camps, and administrators who govern the platform.
+Prior work has demonstrated that digital platforms can improve donor registration, communication, and search. What remains scarce is a single system that carries an emergency request through its entire life—creation, donor discovery, responses, selection, completion, and durable record keeping—while also serving the other parties that participate in blood availability: blood banks that hold stock, organizers who run donation camps, and administrators who govern the platform.
 
-This paper describes the completed BloodLink system, which addresses that need. BloodLink assigns every authenticated user exactly one of five roles—donor, hospital, blood bank, camp organizer, or administrator—and presents each role with its own navigation, dashboard, and permitted actions. The principal contributions of this work are:
+This paper describes BloodLink, which addresses that need. BloodLink assigns every authenticated user exactly one of five roles—donor, hospital, blood bank, camp organizer, or administrator—and presents each role with its own navigation, dashboard, and permitted actions. Matching runs on coordinates stored in donor and facility profiles; the system does not perform continuous background location tracking, and no trained machine-learning model is part of the deployed system. The principal contributions of this work are listed in Section III, and the experimental evaluation is designed to be reproducible: the benchmark harness, raw latency records, and query plans are retained alongside the code.
 
-1. A unified, role-based web platform that serves five distinct stakeholder types from one codebase and one database.
-2. An end-to-end emergency request lifecycle covering creation, geospatial donor discovery, donor responses, hospital selection, live travel tracking, completion, and history.
-3. Location-aware donor matching based on stored coordinates, the Haversine distance, a progressively widening search radius, a weighted priority score, and a composite geospatial index verified at a 20,000-donor scale.
-4. A live tracking subsystem that, once a donor is selected and consents, conveys the donor's position, remaining distance, and estimated arrival to the hospital over WebSocket, with turn-by-turn guidance for the donor.
-5. Blood bank inventory management with blood-group and component views, expiry classification, low-stock alerts, reservations, and a full movement history.
-6. Donation camp management spanning camp creation, donor registration, attendance, and recorded collections.
-7. A notification center extended by an out-of-app escalation layer—Web Push while the application is closed, SMS, and email—under urgency-keyed control, quiet hours, and a deduplication journal, plus daily scheduled outreach.
-8. Donor-facing record features, including donation statistics and a printable certificate of donation with public verification.
-9. Administrative governance with facility verification, request and donation monitoring, reported-content moderation, and audit logs.
-10. Reporting utilities that export analytics as CSV, Excel-compatible files, and print-ready PDF documents.
-11. A security model built on JSON Web Tokens, dual-channel OTP verification with Redis-stored codes, bcrypt password hashing, instant session revocation, and route-level role authorization, with a Redis-optional scalability layer.
-12. An evaluation comprising functional coverage of a 178-item master list, a 74-check automated regression suite, REST API load tests, and PostgreSQL query analysis.
+Section II reviews related work, Section III identifies the research gap and contributions, Section IV presents the proposed system, Section V details the system architecture, Section VI gives the matching methodology, Section VII describes the implementation and technology stack, Sections VIII and IX report the experimental setup and results, Section X discusses limitations and future work, and Section XI concludes.
 
-Section II reviews related work, Section III identifies the research gaps, Section IV presents the proposed system, Section V details the methodology, Section VI describes the implementation, Section VII reports the experimental evaluation, Section VIII discusses the results, and Section IX concludes.
-
-## II. LITERATURE REVIEW AND RELATED WORK
+## II. Literature Review and Related Work
 
 A substantial body of research applies information technology to blood donation, addressing donor enrolment, communication, search, logistics, and forecasting. Six representative efforts are summarized below and contrasted with the present work.
 
 **A. Mobile Cloud-Based Donation Frameworks.** Mostafa et al. [1] proposed a framework built on mobile cloud computing in which donor records and communication are maintained centrally, keeping donation data accessible and orderly. A central registry alone, however, does not resolve the urgent case, which additionally requires selecting donors for one specific request by compatibility, distance, and willingness at that moment.
 
-**B. GPS-Based Donor Search.** Swetha and Bhavani [2] implemented a GPS-driven search tool that locates compatible donors near a patient, demonstrating the value of positional data for shrinking the search space when time is short. BloodLink retains the location principle but embeds it inside a complete request lifecycle and augments raw distance with eligibility, availability, and donation-recency factors.
+**B. GPS-Based Donor Search.** Swetha and Bhavani [2] implemented a GPS-driven blood-bank system that locates compatible donors near a patient using nearest-neighbour selection over a centralized database, demonstrating the value of positional data for shrinking the search space when time is short. BloodLink retains the location principle but embeds it inside a complete request lifecycle, adds explicit availability and eligibility gates, and exposes its ranking formula rather than a black box.
 
-**C. Mobile Donation Applications.** Li et al. [3] surveyed mobile blood donation applications and observed that mobile technology, location services, and notifications raise participation. Emergency coordination, though, further demands persistent storage, authentication, authorization, request-state tracking, and historical records, all of which the present platform supplies.
+**C. Mobile Donation Applications.** Li et al. [3] systematically reviewed 37 mobile blood-donation app studies and found that 44.1% focus on finding donors and blood centers—the dominant design pattern—while also reporting donor-finding latencies of roughly 145–500 ms for GPS/Haversine-based prototypes in their surveyed set. Emergency coordination, though, further demands persistent storage, authentication, authorization, request-state tracking, and historical records, all of which the present platform supplies, and their latencies were collected under different hardware and transport conditions and are not directly comparable to ours.
 
-**D. Location-Aware Blood Logistics.** The Blood Hub system [4] studied location-aware delivery of blood between blood banks and hospitals. BloodLink addresses the complementary problem of matching individual donors to requesting facilities and adds the physical coordination of the chosen donor's journey to the facility through live tracking.
+**D. Location-Aware Blood Logistics.** The Blood Hub system [4] studied location-aware delivery of blood between blood banks and hospitals. BloodLink addresses the complementary problem of matching individual donors to requesting facilities within one managed lifecycle that ends in a stored donation record.
 
-**E. AI-Based Management and Forecasting.** An AI-based system presented at ICSSAS [5] applied deep neural networks on the MERN stack to forecast blood demand. The present platform concentrates on operational coordination; a heuristic forecasting service is included and a trained model remains future work.
+**E. AI-Based Management and Forecasting.** An AI-based system presented at ICSSAS [5] applied deep neural networks on the MERN stack to forecast blood demand. The present platform concentrates on operational coordination; its demand view is a transparent moving-average heuristic, and a trained model remains future work (Section X).
 
-**F. MERN-Based Donation Platforms.** Rakt Setu [6] is a MERN-stack platform with geospatial features for donor registration and emergency requests. BloodLink pursues a comparable goal with a PostgreSQL relational core, a stricter five-role access model, and a broader functional scope that includes inventory, camps, certificates, outreach scheduling, and reporting.
+**F. MERN-Based Donation Platforms.** Rakt Setu [6] is a MERN-stack platform with geospatial features for donor registration and emergency requests. BloodLink pursues a comparable goal with a PostgreSQL relational core, a stricter five-role access model, an explicit Redis-optional ephemeral layer, and a reproducible evaluation methodology.
 
-**G. Summary.** Collectively, the reviewed systems establish that centralized donor data, location-based search, mobile and web delivery, and intelligent analysis each contribute to better coordination. What the literature largely treats separately—the request lifecycle, the participation of blood banks and camps, the physical journey of the selected donor, out-of-app escalation, and platform governance—is combined in the single system described here.
+**G. Summary.** Collectively, the reviewed systems establish that centralized donor data, location-based search, mobile and web delivery, and intelligent analysis each contribute to better coordination. What the literature largely treats separately—the request lifecycle, the participation of blood banks and camps, the separation of ephemeral from durable state, and measured rather than asserted performance—is combined and evaluated in the single system described here.
 
-## III. RESEARCH GAP
+## III. Research Gap and Contributions
 
-The reviewed work reveals several gaps that the completed BloodLink platform is designed to close.
+The reviewed work reveals several gaps that BloodLink is designed to close.
 
-First, donor registration and donor search are frequently isolated features rather than stages of one managed emergency lifecycle that ends in a stored donation record.
+First, donor registration and donor search are frequently isolated features rather than stages of one managed emergency lifecycle that ends in a stored donation record. Second, distance narrows a candidate set but does not by itself order it; a transparent, auditable ranking is needed so a hospital can see why one candidate is offered first. Third, systems rarely document how ephemeral data—caches, one-time codes, rate-limit counters, revocation lists—is stored, expired, and reconciled with the relational core, which matters for both security and operations. Fourth, participants have genuinely different responsibilities, demanding role-based access control rather than a shared screen set. Fifth, an emergency application must be evaluated beyond functional correctness: response time, concurrent load, and query-plan behaviour all require measurement under stated conditions.
 
-Second, distance narrows a candidate set but does not by itself order it; availability, time elapsed since the last donation, and other profile attributes materially change who should be contacted first.
+The principal contributions of this work are:
 
-Third, discovering a donor is only the middle of the coordination problem. Hospitals must receive responses, compare candidates, select one, and then wait for that person to physically arrive—a phase that earlier systems leave unmanaged and unobserved.
+1. A unified, role-based web platform serving five stakeholder types from one codebase and one database, covering the full emergency-request lifecycle: creation, matching, donor response, hospital selection, completion, and history.
+2. A two-path donor-discovery design: a bounded, index-served nearest-neighbour query for request fan-out, and a progressive-radius matching routine (2→5→10→15→20 km) with a published priority formula whose candidate matches are persisted for audit.
+3. A Redis-optional ephemeral layer with explicitly documented operations and TTLs—hot-read caches, OTP codes, session denylist, rate-limit windows, and pub/sub fan-out—while PostgreSQL remains the single source of durable truth, including documented fail-open behaviour when Redis is unavailable.
+4. A relational schema and index set tuned for the hot donor-search and request-listing queries, presented with its entity relationships and the exact indexes that serve each access path.
+5. A reproducible evaluation: an Autocannon concurrency sweep, EXPLAIN (ANALYZE, BUFFERS) query plans, and controlled before/after ablations of both the result cache and the geospatial index on a 20,126-donor dataset, with raw records retained.
 
-Fourth, blood availability is not held by hospitals alone. Blood banks maintain component-wise stock with strict expiry behaviour, and hospitals exchange blood among themselves; neither inventory control nor inter-facility transfer appears in most donor-search systems.
+## IV. Proposed System
 
-Fifth, donation camps recruit donors at scale, yet camp organization—creation, registration, attendance, and recorded collections—is seldom integrated with the platform that handles requests.
+BloodLink is a central, web-based platform in which every participant interacts through a role-specific portal backed by shared services for requests, matching, inventory, camps, notifications, and governance.
 
-Sixth, participants have genuinely different responsibilities, demanding role-based access control rather than a shared screen set.
+### A. Roles and Lifecycle
 
-Seventh, finished donations should remain on record both for the donor, as recognition such as certificates and personal statistics, and for the platform, as monitored activity and audit trails.
+Five roles are supported, each with a dedicated dashboard and navigation set. **Donors** maintain a profile with blood group and stored location, control an availability toggle, receive nearby emergency requests, respond, and review their donation history and certificates. **Hospitals** create emergency requests, track them through their lifecycle, compare responding donors, and record completions. **Blood banks** manage component-wise stock with expiry classification, reservations, and movement history. **Camp organizers** create camps, manage registrations and attendance, and record collections. **Administrators** verify facilities, monitor requests and donations, moderate reported content, and inspect audit logs.
 
-Finally, reaching donors who are not currently using the application requires channels beyond the screen—an escalation concern absent from the reviewed systems—and an emergency application must equally be evaluated beyond functional correctness: response time, concurrent load, and query behaviour all require measurement.
+The end-to-end workflow is shown in Fig. 1. A request moves through the explicit states OPEN → MATCHED → COMPLETED (or CANCELLED); each transition emits typed in-app notifications, mirrored to connected clients over WebSocket rooms.
 
-## IV. PROPOSED SYSTEM
+![Fig. 1. BloodLink end-to-end emergency request workflow: request, matching, donor response, hospital selection, completion, and history.](figs/workflow.png)
 
-BloodLink is a central, web-based platform in which every participant interacts through a role-specific portal backed by shared services for requests, matching, tracking, inventory, camps, notifications, and governance.
+### B. Supporting Subsystems
 
-### A. System Architecture
+**Notifications.** Every lifecycle transition writes an in-app notification record and mirrors it to WebSocket rooms. An out-of-app escalation layer carries urgent events beyond the screen—Web Push through the browser push service, SMS and email through pluggable adapters, with development transports logging messages when credentials are absent—under urgency-keyed routing, night-time quiet hours for non-critical SMS, and a per-recipient/channel/event deduplication journal that makes scheduler re-runs idempotent. A daily scheduler adds pull-side outreach: re-engagement for inactive donors, 90-day eligibility reminders, camp reminders, and inventory-expiry alerts.
 
-The architecture retains a conventional three-layer separation:
+**Inventory.** Blood banks hold stock per blood group and per component (whole blood, packed cells, platelets, plasma). Add, update, and clear operations append movement records—collected, issued, or expired—so stock reflects an auditable history. Thresholds classify groups into critical and low bands, an expiry view lists units by remaining shelf life with issue-first and discard actions, and reservations hold units for specific hospitals until confirmed or lapsed.
 
-Presentation Layer → Application Layer → Data Layer
+**Camps.** Organizers create camps with capacity and schedule; donors register while seats remain; on camp day attendance is marked and completed donations are recorded, feeding both camp analytics and the platform-wide donation monitor.
 
-The presentation layer is a React.js single-page application. It renders a public website for prospective donors and partners, authentication pages, and five role portals. Navigation is role-aware: the sidebar, mobile bottom bar, and available pages are generated from the authenticated role, and protected routes redirect a user who attempts to reach another role's pages.
+**Governance.** Facilities register an ABDM Health Facility Registry identifier (hospitals) or a Drugs-and-Cosmetics licence number (blood banks). Administrators record the verification source—registry match, eRaktKosh licence check, or manual document review—in an audit trail, and unverified facilities are hard-blocked from creating requests. Administrators also moderate reported requests and reported accounts and review audit entries recording actor, action, target, time, and source address.
 
-The application layer is a Node.js and Express.js service exposing a REST API alongside a WebSocket endpoint for real-time journey and notification events. It enforces authentication (JWT plus dual-channel OTP verification) and role authorization, manages blood requests and their lifecycle, performs geospatial donor matching, records donations, serves dashboards and analytics, dispatches in-app and out-of-app notifications through an urgency-keyed escalation layer, and runs scheduled outreach jobs; rate limiting, caching, and WebSocket fan-out delegate to Redis when configured and to in-process equivalents otherwise.
+**Certificates and reporting.** Completed donations can be certified; each certificate carries a public verification code that resolves to first name and blood group only, without exposing personal contact data. Analytics dashboards present request volumes, outcomes, and donation trends, and every tabular report exports as CSV, an Excel-compatible workbook, or a print-formatted document.
 
-The data layer is PostgreSQL. It holds users and role profiles, blood requests, donor responses, matching records, donation history, notifications, camp and registration records, inventory and reservation data, and audit logs.
+## V. System Architecture
 
-### B. Role Model and Portals
+The architecture retains a conventional three-tier separation, shown in Fig. 2.
 
-Five roles are supported, each with a dedicated dashboard and navigation set.
+![Fig. 2. BloodLink system architecture: the React presentation layer talks to the Node.js/Express application layer over authenticated JSON, which reads from PostgreSQL for durable state and Redis for TTL-bound ephemeral state.](figs/architecture.png)
 
-**Donor.** Maintains a profile with blood group and location, controls an availability toggle, receives nearby emergency requests, responds, follows a live route after selection, views statistics, prints certificates, registers for camps, and configures medical information, reminders, and privacy settings.
+**Presentation layer.** The client is a React.js single-page application built with Vite, rendering a public site, authentication pages, and five role portals behind a hash router with role-aware route guards. It attaches JWTs through an Axios interceptor and ships as an installable Progressive Web App whose service worker caches the application shell for offline access without caching live API traffic. The client is delivered as a standalone front-end artifact: sessions persist in localStorage, and a self-contained demo mode keeps the interface explorable when no backend is reachable. The experiments in this paper exercise the REST API directly; browser-level integration testing is not part of this study, and no deployed production integration is claimed.
 
-**Hospital.** Creates emergency blood requests individually or in emergency mode with urgency preset to critical; tracks each request through a four-stage lifecycle view; compares responding donors side by side; watches the selected donor's live journey on a map with distance, ETA, and progress; manages transfers and peer-to-peer hospital requests; and consults analytics and exports reports.
+**Application layer.** A Node.js and Express.js service exposes the REST API alongside a WebSocket endpoint. It enforces authentication (JWT plus dual-channel OTP verification) and role authorization, manages the blood-request lifecycle, runs both donor-discovery paths (Section VI), records donations, serves dashboards and analytics, dispatches notifications through the escalation ladder, and runs scheduled outreach jobs. Rate limiting, hot-read caching, and room fan-out delegate to Redis when configured and to in-process equivalents otherwise; WebSocket rooms relay over a single Redis pub/sub channel in clustered deployments, so no sticky sessions are required.
 
-**Blood Bank.** Manages blood-group inventory with add, update, and clear operations; receives low-stock alerts; classifies units by expiry horizon and issues the earliest-expiring stock first; manages components—whole blood, packed cells, platelets, plasma—each with its own shelf life; holds reservations; answers inquiries; records every stock movement in an auditable history; and reviews operational reports.
+**Data layer.** PostgreSQL holds all durable state—users, role profiles, requests, responses, matches, donations, notifications, camps, inventory, and audit records—under versioned migrations. Redis holds only ephemeral, regenerable state with explicit TTLs (Section VII-C); nothing in Redis is the sole copy of any durable fact, and the entire stack runs without Redis by falling back to in-process equivalents, at the cost of cluster-shared behaviour.
 
-**Camp Organizer.** Creates camps with capacity and schedule, tracks registrations and available seats, marks attendance, records completed donations, and reviews camp reports.
+## VI. Methodology
 
-**Administrator.** Oversees users, donors, hospitals, and blood banks; verifies facilities; monitors blood requests and donations platform-wide; moderates reported requests and reported users; inspects audit logs; and manages platform settings.
+### A. Request Creation and the Two Discovery Paths
 
-### C. Extended Request Lifecycle
+A hospital request carries the blood group, units, patient particulars, urgency (low to critical), a required-before timestamp, and the facility's stored location (city plus latitude and longitude). Emergency mode presets urgency to critical; new requests begin OPEN.
 
-The lifecycle is extended with a tracked physical phase:
+Creation triggers the first discovery path: a bounded nearest-neighbour query that filters donors by blood group, city, availability, and eligibility, restricts them to a latitude/longitude bounding box around the facility, computes exact great-circle distance, orders ascending, and returns at most 100 donors for notification fan-out. The second path, the progressive matching routine invoked on demand, is the algorithm detailed below.
 
-Create Request → Find Potential Donors → Donor Response → Hospital Selection → Live Journey Tracking → Arrival Confirmation → Complete Request → Record Donation History → Certificate Availability
+### B. Stepwise Matching Algorithm
 
-The tracked phase is the substantive addition: between selection and completion, the platform no longer waits silently but represents the donor's approach to the hospital.
+1. **Hospital creates an emergency request** with blood group, units, urgency, deadline, and facility location.
+2. **Blood-group filter:** the system selects donors whose profile blood group equals the requested group.
+3. **Availability and eligibility filter:** candidates must have `available_for_requests` and `eligibility_status` set and non-null stored coordinates; recency of donation is surfaced to the hospital for human judgement but is not an automated score term.
+4. **Great-circle distance:** for every surviving candidate, distance from the facility is computed in SQL with the Haversine formula over stored coordinates:
 
-### D. Live Donation Tracking Subsystem
+d = 2R · arcsin( √( sin²(Δφ/2) + cos φ1 · cos φ2 · sin²(Δλ/2) ) )  (1)
 
-When a hospital selects a donor, a tracking view becomes available to both parties. The donor's client obtains positional fixes from the browser geolocation interface where permitted, or from saved coordinates otherwise. Position updates reach the hospital in real time over a WebSocket channel authenticated by the same JWT and scoped to the request's room, with a REST polling resource as a fallback; both paths read the same server-side journey record, so the two clients cannot disagree. The hospital's client renders the position on a self-contained vector street map with remaining distance, estimated arrival, a progress percentage, and the last-update timestamp, and a journey timeline marks acceptance, departure, the halfway point, and arrival. The donor sees the destination, route, and turn-by-turn guidance, and may confirm arrival explicitly, which stops sharing and notifies the hospital. Sharing is scoped to the single journey and ends automatically at arrival, reflecting the platform's data-minimization posture.
+where R = 6371 km, φ denotes latitude, λ denotes longitude, and Δφ, Δλ are their differences. The implementation evaluates the spherical law-of-cosines equivalent, 6371 · acos( cos φ1 · cos φ2 · cos Δλ + sin φ1 · sin φ2 ), with the argument clamped to [−1, 1] for numerical safety. Coordinates are stored in the profile and updated explicitly by the donor (optionally with the browser's geolocation at that moment); there is no continuous background tracking.
 
-### E. Notification Subsystem
+5. **Progressive radii:** the search walks the radius ladder [2, 5, 10, 15, 20] km and stops at the first ring that yields at least one candidate, so nearer donors are preferred while coverage remains achievable for scarce groups.
+6. **Prioritization:** each candidate receives a published, deterministic score:
 
-A persistent notification center serves every role. Events such as new matching requests, donor responses, selections, completions, and camp reminders generate notification records with type, message, read state, and timestamp; in-app records are mirrored to connected clients over WebSocket rooms. A bell control in the top navigation exposes the unread count and a dropdown of recent items; the full center lists history with mark-as-read and mark-all-as-read actions. Preferences distinguish categories—new requests, donor responses, camp reminders, transfers, coordination, and system updates—and delivery channels, with independent switches for in-app, email, and SMS delivery.
+PriorityScore(d) = 100 − 5 · distance_km(d) + δ(d),  δ(d) = +20 if no recent alcohol, else −20  (2)
 
-Because in-app and WebSocket delivery reach only users who are currently using the application, an out-of-app escalation layer carries events to the device and network level: Web Push notifications authorized once per device through the browser's push service arrive on the lock screen while the application is fully closed, SMS rides a Twilio-compatible adapter, email rides SMTP, and absent credentials development transports log every message so the flow stays testable. The ladder follows urgency—critical requests fan out over push, SMS, and email; high-urgency events add SMS; routine events remain on push and email—while guardrails keep it polite and safe to retry: a uniqueness journal keyed by recipient, channel, and event makes scheduler re-runs idempotent, non-critical SMS is deferred during night quiet hours, and request fan-outs are capped to the nearest recipients. A daily scheduler adds the pull side: re-engagement for inactive donors, 90-day eligibility reminders, camp reminders twenty-four hours before start, and inventory-expiry alerts to blood-bank staff. The platform ships as an installable Progressive Web App: a service worker caches the application shell for offline access, never caches live API traffic, and turns every push notification into a deep link that opens directly on the relevant screen.
+Availability and eligibility are pre-filters, not score terms; the score depends only on distance and the recent-alcohol flag, is sorted descending, and is persisted to `blood_request_matches` together with the ring radius, giving an auditable record of what the algorithm offered and when.
+7. **Display to the hospital:** the ranked candidates, with distance, score, and profile facts, are returned to the requesting facility, which compares responders and selects one.
 
-### F. Blood Bank Inventory Subsystem
+The complete routine is given as pseudocode below.
 
-Inventory is held per blood group and, separately, per component. Add, update, and clear operations append movement records—collected, issued, or expired—so stock reflects an auditable history rather than an opaque counter. Two thresholds classify groups: at or below the critical threshold triggers immediate-action alerts, at or below the low threshold prompts scheduled collection. An expiry view lists units with time remaining and supports one-tap issue-first or discard with confirmation. Reservations hold units for specific hospitals pending confirmation and release them back to general stock when a request lapses.
-
-### G. Camp Management Subsystem
-
-Organizers create camps specifying title, organizer, city, venue, date, time window, and capacity. Donors browse upcoming camps, register while seats remain, and manage their registrations. On camp day, attendance is marked per registered donor, and completed donations are recorded, feeding both camp analytics and the platform-wide donation monitor.
-
-### H. Governance and Analytics Subsystem
-
-Facilities are verified before they operate: registration captures the ABDM Health Facility Registry identifier for hospitals or the Drugs-and-Cosmetics license number for blood banks; admin approval records the verification source—ABDM registry match, eRaktKosh license check, or manual document review—in an audit trail; and unverified facilities are hard-blocked from creating requests. Administrators also monitor every request and donation, review reports of suspect requests and suspect accounts, and act on audit logs that record actor, action, target, time, and source address. Analytics dashboards present request volumes, outcomes, group distributions, and donation trends; every tabular report can be exported as CSV, as an Excel-compatible workbook, or printed as a formatted PDF document.
-
-## V. METHODOLOGY
-
-### A. Request Creation
-
-A hospital request carries the blood group, units, patient particulars, urgency (low to critical), a required-before timestamp, and the facility's location as city plus stored latitude and longitude. Emergency mode presets urgency to critical so matching and notification treat the case at top priority; new requests begin open.
-
-### B. Candidate Filtering
-
-Candidate donors are first narrowed by blood group and profile state—availability and eligibility—before any geometric work. Reducing the set algebraically prior to distance computation avoids evaluating donors who could never be contacted.
-
-### C. Geographical Distance
-
-Distance between the requesting hospital and a donor is computed with the Haversine formula over stored coordinates:
-
-d = 2R · arcsin( √( sin²(Δφ/2) + cos φ₁ · cos φ₂ · sin²(Δλ/2) ) )  (1)
-
-where R is the Earth's radius, φ denotes latitude, λ denotes longitude, and Δφ and Δλ are their differences. The result approximates the great-circle separation in kilometers. The platform stores coordinates once, at profile creation or explicit update, and does not track donors continuously; location sharing occurs only within a selected donation journey, as described in Section IV-D.
-
-### D. Progressive Search Radius
-
-Rather than querying a wide area immediately, discovery proceeds through staged radii—for instance 2 km, then 5, 10, 15, and 20 km—terminating as soon as enough candidates are found. Nearby donors are thereby favoured while sufficient coverage remains achievable for rare groups. A donor-facing map of open requests and a hospital-facing donor map both expose manual radius expansion as well.
-
-### E. Donor Prioritization
-
-Candidates are ordered by a weighted score of the form:
-
-PriorityScore = w₁·S_distance + w₂·S_availability + w₃·S_recency + w₄·S_eligibility − w₅·P_recentAlcohol  (2)
-
-Greater distance lowers the score; confirmed availability and eligibility raise it; a recent prior donation lowers it because the inter-donation interval must elapse; and recent alcohol consumption carries a strong penalty. The score ranks candidates for human decision-making and never substitutes for clinical screening by qualified staff. In the donor-comparison interface, the same factors are presented side by side, with the leading candidate labelled as the best match.
-
-### F. Response and Selection
-
-A donor's response to a request is stored with the donor and request identifiers and progresses through pending, selected, or declined states. The hospital reviews responses, optionally through the comparison view, and selects one donor; the selection links the response to the subsequent tracking and completion stages.
-
-### G. Live Tracking and Arrival Estimation
-
-During the tracked phase, the remaining distance is recomputed as new positions arrive:
-
-d_remaining(t) = haversine( donor(t), hospital )  (3)
-ETA(t) = d_remaining(t) / v̄  (4)
-
-where v̄ is an average urban travel speed. The client renders the position, remaining distance, and ETA, and expresses progress as the fraction of the initial distance already covered. Arrival is declared either when the remaining distance falls below a small threshold or when the donor confirms arrival explicitly; either event stops location sharing and notifies the counterparty.
-
-### H. Inventory Expiry Classification
-
-Each inventory unit carries a collection date and an expiry horizon by component. Units are classified by remaining time: at or below one day as discard-now, at or below three days as expiring-soon, at or below seven days as watch, and otherwise safe. The issue-first action surfaces the earliest-expiring compatible unit, and discarding removes the batch while appending an expiry movement record.
-
-### I. Notification Dispatch
-
-Lifecycle transitions emit typed notifications. The dispatch layer writes an in-app record for every recipient, mirrors the event to WebSocket rooms, and routes out-of-app representations through the urgency ladder described in Section IV-E: push to every registered device, SMS and email for urgent events, per-user preferences honored, quiet hours applied to non-critical SMS, and a uniqueness claim per recipient, channel, and event making redelivery idempotent. Unread counts drive the bell indicator, and read state transitions are idempotent.
-
-## VI. IMPLEMENTATION
+```text
+function findDonorsProgressively(req):   // req: group, lat, lng
+  radii = [2, 5, 10, 15, 20]            // km, progressive
+  for radius in radii:
+    // steps 2-3: group, availability,
+    // eligibility, non-null coordinates
+    D = SELECT donors WHERE blood_group
+          = req.blood_group
+          AND available AND eligible
+          AND lat NOT NULL AND lng NOT NULL
+    // step 4: great-circle distance (1)
+    compute distance_km for each d in D
+    keep d where distance_km <= radius   // step 5
+    if D is empty: continue
+    // step 6: priority score (2)
+    for d in D:
+      d.score = 100 - 5 * distance_km(d)
+        + (recentAlcohol(d) ? -20 : +20)
+    sort D by score descending
+    persist blood_request_matches(req, D,
+                                  radius)
+    return (radius, D)       // first non-empty
+  return (20 km, empty)      // none within 20
+```
+
+### C. Response, Selection, and Completion
+
+A donor's response is stored against the request and donor with states ACCEPTED_BY_DONOR, SELECTED_BY_HOSPITAL, or REJECTED_BY_HOSPITAL. The hospital reviews responders—optionally side by side—and selects one; the request becomes MATCHED. Completion records the donation against donor, hospital, and request in `donation_history`, moves the request to COMPLETED, and notifies both parties. Cancellation is an explicit hospital action. Matching is decision support: clinical screening remains the responsibility of qualified staff, and BloodLink performs no automated medical judgement.
+
+## VII. Implementation and Technology Stack
 
 ### A. Technology Stack
 
-Table I lists the technologies used in the completed implementation.
+Table I lists the technologies used in the implementation.
 
 **TABLE I — BloodLink Technology Stack**
 
 | Layer | Technology |
 |---|---|
-| Frontend framework | React.js (single-page application) |
-| Build tooling | Vite |
-| Frontend routing | Hash-based client router with role-aware guards |
-| HTTP client | Axios with JWT request interceptor |
-| Iconography | Lucide icon set |
-| Styling | Custom design system with Inter typeface |
-| Backend runtime | Node.js |
-| Web framework | Express.js |
-| Realtime transport | WebSocket (ws) with REST polling fallback |
-| Database | PostgreSQL (versioned SQL migrations) |
-| Cache / scale layer | Redis via ioredis (optional; in-process fallback) |
-| Out-of-app delivery | Web Push (VAPID), SMTP e-mail, Twilio-compatible SMS |
-| Authentication | JSON Web Tokens (JWT) + dual-channel OTP verification |
-| Password security | bcrypt hashing |
-| API style | REST (93 endpoints, 12 modules) |
-| Maps and tracking | Self-contained vector map, Haversine geolocation |
-| Automated verification | 76-check end-to-end regression suite |
-| Mobile experience | Installable PWA: service worker, offline shell, Web Push deep links |
-| Load testing | Autocannon |
-| Database analysis | PostgreSQL EXPLAIN (ANALYZE, BUFFERS) |
+| Frontend | React 19 + Vite, hash router, Axios JWT client, PWA shell |
+| Backend runtime | Node.js 22 + Express 5.2 |
+| Database | PostgreSQL 19; 12 idempotent SQL migrations |
+| Ephemeral store | Redis (optional) via ioredis; in-process LRU fallback |
+| Realtime | WebSocket (`ws`) rooms for notification fan-out; REST fallback |
+| Authentication | JWT (4 h) + bcrypt + dual-channel OTP (email/SMS adapters) |
+| Authorization | Role-based middleware over five roles |
+| API | REST, 93 endpoints, JSON |
+| Distance search | SQL great-circle on a 6371 km sphere |
+| Load testing | Autocannon 9.0 |
+| Query analysis | EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) |
+| Regression | 76-check API suite against live PostgreSQL |
 
-### B. Database Implementation
+### B. Database Design
 
-The relational schema is organized around a central users table with role-specific profile tables and transactional entities, versioned in twelve idempotent SQL migration files applied by a tracked migration runner that is safe on both fresh and existing databases, and accelerated by fifty indexes covering identity lookups, request listings, geospatial retrieval, inventory expiry, and audit ranges. Ephemeral OTP codes are deliberately excluded from the relational store: they live in Redis with a five-minute TTL and an atomic resend cooldown, and only the verification outcome persists. The principal entities are:
+The schema is organized around a central `users` table with one-to-one role profiles (`donors`, `hospitals`, `blood_banks`, `camp_organizers`) and transactional entities; Fig. 3 shows the core entities and relationships. A hospital's requests cascade with the hospital, responses and matches cascade with both request and donor, `donation_history` keeps the request link nullable so camp donations survive without one, and notifications reference users directly with a soft request link. Fifty-plus indexes serve the hot paths; the ones that matter for matching are `idx_donor_geo (blood_group, available_for_requests, eligibility_status, latitude, longitude)`, which drives the bounding-box pre-filter before any trigonometry executes, and `idx_donor_city`, which serves the same-city fan-out predicate. Listing paths use `idx_request_status_created (status, created_at DESC)` and `idx_request_hospital`; response and match tables index both foreign keys; notification feeds use `idx_notification_user (user_id, is_read, created_at DESC)`; donation history indexes donor, hospital, and time.
 
-- "users" — identity, credentials, role, OTP verification state, and shared profile data
-- "donors" and "hospitals" — role-specific attributes, coordinates for geo matching, and registry-backed verification columns (ABDM Facility ID, license number, recorded verification source)
-- "blood_requests" — the request record and its status
-- "responses" and "blood_request_matches" — donor replies and durable, scored candidate matches
-- "donation_history" — completed donations linked to requests
-- "notifications", "push_subscriptions", and "notification_deliveries" — in-app records, device push endpoints, and the outbound delivery journal
-- "camps" and "camp_registrations" — camp records, capacity, and sign-ups
-- inventory and reservation records — component stock, movements, and FIFO holds
-- audit records — actor, action, target, timestamp, and source address
+![Fig. 3. Core database design: entity relationships among users, donors, hospitals, blood requests, responses, matches, donation history, and notifications, with the indexes that serve each hot access path.](figs/er.png)
 
-### C. Authentication, Authorization, and Session Handling
+### C. Redis: Ephemeral Operations with Explicit TTLs
 
-Registration hashes passwords with bcrypt before storage, requires OTP verification of both email and mobile before first login, and issues a signed JWT with a four-hour expiry. Every protected route validates the token and rechecks session validity: a Redis denylist revokes the tokens of suspended users or changed passwords instantly (a direct status recheck serves the same guarantee without Redis), and the user's role gates each operation, so actions reserved for one role are unreachable by another. The client attaches the token to each request through an interceptor, treats a 401 as session expiry, and protected client routes redirect users attempting another role's pages to their own portal.
+Redis is optional (`REDIS_URL`); when absent, every operation below falls back to an in-process equivalent, so a single instance needs no external service. Table II summarizes the implemented operations—only these run on Redis today.
 
-### D. Frontend Architecture
+**TABLE II — Implemented Redis Operations**
 
-The presentation layer follows a component architecture with a shared application shell: a fixed sidebar on desktop that collapses to icons, a drawer on tablets, and a compact header with a five-item bottom navigation bar on phones. Every portal page composes reusable primitives—stat cards, request and donor cards, status and blood-group badges, search inputs, filter dropdowns, confirmation dialogs, toasts, loading, empty, and error states, data tables, and chart cards. A master list of 178 functional items across twelve categories is implemented in full, and the interface was built against an eighteen-screen visual reference covering all five roles on desktop and mobile.
+| Surface | Redis structure | TTL |
+|---|---|---|
+| Hot-read cache | JSON string (GET/SET/DEL) | 5–60 s by surface |
+| OTP code | JSON {codeHash, attempts, target} | 300 s; deleted on success |
+| OTP resend cooldown | `SET NX` flag | 60 s |
+| Session denylist | string flag per user | 14,400 s (= JWT lifetime) |
+| Rate-limit window | sorted set (ZREMRANGEBYSCORE/ZADD/ZCARD) | window; `PEXPIRE` |
+| Room fan-out | pub/sub channel `bl:rooms:all` | none (ephemeral) |
 
-### E. REST API Surface
+The hot-read cache is two-tier: a process-local LRU fronts Redis, which fronts the SQL loader; surfaces and TTLs are nearby/open requests and reports 10 s, search and camps 30 s, inventory 5 s, insights 15 s, forecast 60 s. Writes invalidate by key prefix—locally and in Redis via SCAN/DEL—so stale rankings are not served after a state change. OTP codes are JSON objects holding a hash of the code, the attempt count, and the target channel; they expire after five minutes, are decremented atomically, and are deleted on successful verification—codes never enter PostgreSQL (migration 012 dropped the table; only `email_verified`/`phone_verified` flags persist). The session denylist lets a suspended user or a password change revoke a still-valid 4-hour JWT immediately. Rate limiting prunes, records, counts, and expires a sorted-set window per identity. Pub/sub carries room envelopes for cross-node notification fan-out; messages are not persisted.
 
-The backend exposes 93 REST endpoints across twelve modules: authentication with profile, password, preferences, and dual-channel OTP verification; blood requests, including creation with automatic donor fan-out, nearby-donor discovery with bounded payloads, progressive donor finding, responses, selection, completion, donation history, per-request tracking operations, and certificates with a public code-based verification endpoint; blood-bank inventory, alerts, expiry classification, reservations, inquiries, transfers, and identity lookup; hospital-to-hospital requests; camps with registration, attendance, and collection recording; administration over users, facility verification, moderation, and audit logs; and search, forecasting, reports, and notification operations including push subscription management. All business endpoints require authentication, role checks constrain each group, rate limiting protects authentication and global traffic, and a health endpoint reports database latency.
+Redis and PostgreSQL are complementary, not redundant: PostgreSQL owns every durable fact (requests, responses, matches, donations, audit), while Redis owns only regenerable or counter-like state that is safe to lose. One honest caveat: the rate-limit and denylist helpers fail open on Redis errors, so a Redis outage temporarily weakens—rather than blocks—those controls; clustered deployments should treat this as an availability-over-strength trade-off.
 
-### F. Scalability and Deployment Posture
+### D. Authentication and API Surface
 
-Every stateful concern sits behind a Redis-optional interface: rate limiting uses cluster-wide sorted-set windows, hot read paths (nearby-donor searches, the open-request browse view, global search, camp lists, dashboards, and reports) flow through a two-tier cache invalidated at every write point, and WebSocket room fan-out relays over Redis pub/sub when configured—each falling back to an in-process equivalent otherwise. A single instance needs no external services; a clustered deployment adds Redis alone, keeps all journey state in PostgreSQL, and needs no sticky sessions. Unreachable Redis degrades gracefully to local operation, and email and SMS adapters are selected purely by environment variables.
+Registration hashes passwords with bcrypt, requires OTP verification of both email and mobile before first login, and issues a signed JWT with a four-hour expiry. Every protected route validates the token and rechecks session validity—the denylist above, or a direct database status recheck when Redis is off—before the caller's role gates the operation. The API comprises 93 REST endpoints across nine route modules: authentication and profile; blood requests with creation fan-out, bounded nearby search, progressive matching, responses, selection, completion, and history; inventory and transfers; hospital-to-hospital requests; camps; administration and moderation; notifications; search, reports, and insights. A 76-check API regression suite exercises these paths against a live PostgreSQL deployment.
 
-### G. Reporting and Export
+## VIII. Experimental Setup and Evaluation
 
-Analytics tables are exportable entirely client-side: CSV generation serializes rows with escaping; the Excel path writes a styled workbook-compatible document; and the PDF path renders a print-formatted report for the browser's save-as-PDF dialogue. Donation certificates print through the same mechanism from a dedicated certificate view.
+**Environment.** Measurements ran on a host with 2 logical CPUs (Intel Xeon 2.60 GHz), 3.85 GiB RAM, and Linux 6.1.158 (x86-64), running Node.js v22.22.3, Express 5.2.1, PostgreSQL 19.0, and Autocannon 9.0.0. Application, database, and load generator were colocated on that single host over loopback HTTP/1.1 without TLS. Redis was disabled (`REDIS_URL=false`), so the cache tier under test is the process-local LRU that fronts Redis in deployment; cluster-shared Redis caching was not measured. Global rate limiting and the daily scheduler were disabled to isolate application cost.
 
-## VII. EXPERIMENTAL EVALUATION
+**Dataset.** The database held 20,126 synthetic donor profiles—single blood group (O+), single city, all eligible—joined to 20,217 user rows. This distribution is deliberately simple and is not representative of multi-group, multi-city production data; Section X returns to this constraint.
 
-Evaluation combined functional coverage testing, API load testing, and database query analysis.
+**Procedure.** For each endpoint and concurrency level (1, 10, 25 connections; pipelining 1), Autocannon ran three 5-second trials; tables report the mean of the three trials for throughput and average latency, the worst trial's P99, and the maximum latency observed across trials. Every request carried a short-lived JWT signed for an existing verified hospital user; token issuance is excluded from the measured path, while the per-request active-user database recheck remains in it. The nearby-donor endpoint (radius 20 km, limit 100) was pre-warmed before each trial with an identical query, so cached trials serve a repeated query—the hospital refresh pattern the cache exists for. A test-only preload that bypasses the cache accessor produced the uncached ablation with all other middleware identical. Across all 27 trials there were zero transport errors, timeouts, or non-2xx responses.
 
-### A. Functional Coverage
+**Query analysis.** The exact service SQL—the same text the API executes—was run under `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` three times at radius 2 km and 20 km. A controlled index ablation repeated the runs with `enable_indexscan` and `enable_bitmapscan` toggled off, isolating the composite index's contribution on identical data and text.
 
-The completed platform was verified against the 178-item functional master list. Table II summarizes coverage by category; every item is implemented, with loading, empty, and error states present on portal pages and confirmation dialogs guarding sensitive actions. Beyond interface-level review, a 76-check automated end-to-end regression suite exercises the running system against a live PostgreSQL deployment—dual-OTP registration for all five roles, the unverified-facility gate, geospatial matching, response, selection, tracked journeys with computed arrival, completion, certificates, inventory, camps, moderation, audit trails, token revocation, and outreach journaling—so every subsystem regression is caught before release.
+## IX. Results and Discussion
 
-**TABLE II — Functional Coverage by Category**
+### A. API Performance
 
-| Category | Items |
-|---|---|
-| Authentication and account management | 12 |
-| Donor module | 16 |
-| Hospital module | 20 |
-| Nearby donor discovery | 14 |
-| Blood request and matching | 9 |
-| Notification module | 10 |
-| Blood bank module | 16 |
-| Hospital-to-hospital interaction | 11 |
-| Blood camp management | 17 |
-| Administration | 19 |
-| Search, reports, and analytics | 13 |
-| Common UI components | 21 |
-| **Total** | **178** |
+Table III reports the load results. The root endpoint, which performs authentication but no donor query, establishes an application-layer floor of 3,496–4,116 requests/s with single-digit average latency. The nearby-donor endpoint tells the cache story: bypassed, it sustains only 36.6 requests/s at one connection—average latency 26.7 ms, closely tracking the ~29 ms SQL execution—and saturates near 69 requests/s as concurrency queues behind per-request database time; enabled, the same endpoint serves 990–1,664 requests/s, a 22–27× throughput gain, and worst-trial P99 falls from 545 ms to 30 ms at 25 connections. The ablation isolates the cache as the single decisive lever for repeated searches: response shaping and ranking are computed once, then served from JSON. For context, a systematic review of mobile donor-finding prototypes reports search latencies of roughly 145–500 ms [3]; those figures traversed mobile networks and full application stacks, so the comparison is indicative only, but it situates BloodLink's sub-30 ms cached API responses—and even its uncached ~27 ms loopback responses—at the favourable end of reported practice.
 
-Functional exercises covered registration and authentication for each role, standard and emergency request creation, nearby-donor discovery with radius expansion, response, comparison, and selection, live journey tracking with arrival confirmation, completion, donation history, certificate printing, inventory and reservation operations, camp recording, notification behaviour, moderation, dashboards, and export in all three formats.
+**TABLE III — API Throughput and Latency (mean of 3 × 5 s trials)**
 
-### B. API Performance Testing
+| Endpoint | Conns | req/s | Avg (ms) | P99 (ms) | Max (ms) |
+|---|---|---|---|---|---|
+| root | 1 | 3,496 | 0.03 | 1 | 20 |
+| root | 10 | 4,065 | 2.08 | 9 | 18 |
+| root | 25 | 4,116 | 5.68 | 14 | 76 |
+| nearby (cache on) | 1 | 990 | 0.33 | 2 | 17 |
+| nearby (cache on) | 10 | 1,578 | 5.83 | 15 | 46 |
+| nearby (cache on) | 25 | 1,664 | 14.52 | 30 | 149 |
+| nearby (cache bypassed) | 1 | 36.6 | 26.70 | 47 | 54 |
+| nearby (cache bypassed) | 10 | 70.1 | 140.10 | 207 | 225 |
+| nearby (cache bypassed) | 25 | 68.6 | 351.70 | 545 | 644 |
 
-Backend behaviour under growing concurrency was observed with Autocannon against the containerized Linux test environment, which also hosted the PostgreSQL instance and the 20,038-donor seeded database. A baseline run against the plain root endpoint is summarized in Table III.
+### B. Query Plans and the Index Ablation
 
-**TABLE III — Baseline API Load Test Results (sandbox test environment)**
+Table IV summarizes EXPLAIN ANALYZE medians. At 2 km the bounding box is selective—the composite index `idx_donor_geo` returns 3,078 bitmap keys, the heap scan yields 2,508 rows after the city and exact-cutoff filter removes 570, and execution lands at 6.6–6.9 ms. Forcing the index off raises the same query to 8.3 ms, a 17% penalty paid as a full scan of 20,126 donors: a real but modest win, because the joined `users` table is scanned either way. At 20 km the planner correctly abandons the index—the box spans essentially the whole single-city dataset, so a sequential scan of 20,126 donor rows plus 20,217 user rows costs 25–29 ms and an index would add overhead without selectivity. The ablation confirms the planner: index off changes nothing at 20 km (25.2 vs. 26.5 ms). Two lessons follow: the index pays precisely when the radius is selective relative to the data, and the synthetic single-city dataset makes wide radii non-selective by construction—a limitation of this evaluation, not of the design.
 
-| Connections | Requests/sec | Average latency | P99 latency |
-|---|---|---|---|
-| 1 | ~3,078 | ~0.04 ms | ~1 ms |
-| 10 | ~4,368 | ~1.63 ms | ~8 ms |
-| 25 | ~4,563 | ~4.89 ms | ~13 ms |
+**TABLE IV — EXPLAIN ANALYZE Medians (service SQL, 3 trials)**
 
-Throughput saturates near 4,500 requests per second with two-digit millisecond tail latency at twenty-five connections; on the authors' workstation the same endpoint was previously observed at approximately 11,600 requests per second at one connection, indicating the sandbox ceiling reflects the shared test environment rather than the architecture.
+| Query | Median (ms) | Plan shape |
+|---|---|---|
+| 2 km, index on | 6.9 | Bitmap Index Scan `idx_donor_geo` → hash join |
+| 2 km, index off | 8.3 | Seq Scan `donors` (20,126 rows) → hash join |
+| 20 km, index on | 26.5 | Seq Scan `donors` + Seq Scan `users` |
+| 20 km, index off | 25.2 | Seq Scan `donors` + Seq Scan `users` |
 
-### C. Nearby-Donor API Evaluation
+The benchmark run's own plans independently reproduced these figures (6.6 ms at 2 km with a bitmap plan; 29.2 ms at 20 km with planning time below 0.6 ms, all buffers warm with zero disk reads), so the numbers are stable across runs.
 
-The nearby-donor endpoint performs database retrieval plus geometric scoring, ranking, and a bounded 100-row JSON payload, so it was measured at two donor-population scales. At 558 donors the full ranked payload sustained 231–321 requests per second (4–77 ms average latency). At 20,038 donors an early unbounded variant that serialized every candidate collapsed to approximately 9 requests per second—payload-bound rather than query-bound—motivating a LIMIT-bounded contract (100 donors by default, 500 maximum) that restored predictable latency, shown in Table IV.
+### C. The Historical ~60 ms Observation
 
-**TABLE IV — Nearby-Donor API at 20,038 Donors (radius 20 km, bounded payload)**
+Project records from an earlier development stage put this query family—donors filtered by blood group and location, with great-circle distance computed in SQL—at approximately 60 ms in the development test environment, described there as an unindexed baseline whose plan was dominated by scanning the donor table rather than using the composite geospatial index. Neither the plan output nor the dataset and buffer state of that run was retained, so the figure is reported here only as historical context: it illustrates the cost shape of an unindexed scan over the candidate set, but it is not comparable to the controlled measurements above, and no speedup ratio is claimed from it. The defensible before/after evidence is Table IV's paired index ablation and Table III's paired cache ablation—same SQL and dataset, one factor toggled.
 
-| Connections | Requests/sec | Average latency | P99 latency |
-|---|---|---|---|
-| 1 | ~38 | ~25.6 ms | ~32 ms |
-| 10 | ~70 | ~140.3 ms | ~229 ms |
-| 25 | ~71 | ~337.7 ms | ~520 ms |
+## X. Limitations and Future Work
 
-The measurements isolate the dominant scale cost as response serialization rather than distance computation, demonstrating that bounding payloads—not tuning trigonometry—is the decisive engineering lever as the donor population grows. A ten-second result cache for identical queries then multiplies throughput thirty-fold: the same endpoint measured approximately 1,152 requests per second at one connection (0.16 ms average latency) and 1,321 at twenty-five, because repeated searches from the same hospital resolve from cache instead of recomputing geo rankings.
+**Limitations.** Several constraints bound these results. The dataset is synthetic and homogeneous—all 20,126 donors are O+ in one city—so wide-radius non-selectivity and bitmap effectiveness are properties of this data; diverse multi-city distributions must be re-measured. Tests ran on loopback with application, database, and load generator on one small host, without TLS or network jitter, and with Redis disabled; these figures are not production capacity estimates, and cluster-shared Redis caching was not benchmarked. The frontend is a standalone demonstration client, and evaluation covers the API, not browser-integrated flows. Matching is decision support over profile flags: it cannot verify a donor's true availability or fitness to donate, performs no clinical screening, and ranks within a single blood group only—no cross-group compatibility matrix is modelled. The priority score uses distance and one self-declared flag; it has not been validated against real response outcomes. Security controls degrade fail-open during Redis outages (Section VII-C). SMS and email delivery require production gateway credentials and registered templates. There is no automated request expiry (stale OPEN requests are closed manually), no QR encoding for certificates (verification is by code), no automated backup/restore tooling bundled with the system, and only heuristic demand estimates—none of these is claimed as a completed feature.
 
-### D. Database Evaluation
+**Future Work.** Realistic next steps, in priority order: re-run the evaluation on multi-group, multi-city datasets with a PostGIS-backed spatial index to replace bounding-box pre-filtering; validate the priority score against observed donor-response data and, once longitudinal demand accumulates, train an XGBoost forecasting/ranking model as already scoped in the project's ML roadmap; redesign rate limiting and denylisting to fail closed or quorum-backed for clustered deployments; add automatic stale-request expiry, QR codes for certificates, and scheduled PostgreSQL backups with restore drills; conduct a usability study with hospital and donor users; and integrate production messaging gateways. Native background location is deliberately out of scope for the web platform.
 
-The donor-matching query was examined with PostgreSQL EXPLAIN (ANALYZE) at the 20,038-donor scale. The composite index on blood group, availability, eligibility, and coordinates engages as a Bitmap Heap Scan retrieving 573 candidate rows within the 20 km bounding box in **2.04 ms** of database execution, after which the Haversine refinement ranks the survivors. Two planner behaviours matter: on small datasets the planner correctly prefers a sequential scan, so the index pays off precisely as the population grows—the condition that matters at platform scale—and because the bounding-box predicate discards out-of-radius candidates before any trigonometry, query cost stays low even when the radius captures hundreds of donors. An earlier unindexed baseline of approximately 60 ms for the same query shape indicates the practical effect of the composite index and prefilter.
+## XI. Conclusion
 
-### E. Interface and Responsiveness Evaluation
+This paper presented BloodLink, a role-based web platform that coordinates emergency blood requests across donors, hospitals, blood banks, camp organizers, and administrators. The system unifies request management with a two-path donor-discovery design—bounded index-served fan-out and a progressive-radius matching routine with a published priority formula and persisted match records—alongside inventory with component and expiry control, camp management, a multi-channel notification ladder, certificate verification, governance with admin-recorded facility verification and content moderation, and analytics with three export formats. Ephemeral state lives in an optional, TTL-explicit Redis layer while PostgreSQL remains the sole durable store; security rests on JWT authentication, dual-channel OTP verification, bcrypt hashing, role-based authorization, and an immediate session denylist.
 
-The five portals were exercised at desktop, tablet, and mobile widths: the sidebar collapses to an icon rail on tablets, content reflows to single columns on phones without horizontal overflow, and a five-item bottom navigation presents each role's key sections. The eighteen reference screens were reviewed against the specification, and the live tracking, inventory, and analytics views were verified on all three widths.
+The evaluation shows a backend that sustains the tested concurrency with single-digit-to-30 ms tail latencies on the cached matching endpoint—990–1,664 requests/s versus 36.6–68.6 with the cache bypassed—and a matching query that executes in 6.6 ms through the composite geospatial index at selective radii, with planner behaviour and index contributions verified by controlled ablation rather than asserted. All figures derive from a colocated loopback test environment on synthetic data and should be read as a measured baseline, not production capacity.
 
-## VIII. RESULTS AND DISCUSSION
+Future work targets multi-city re-evaluation with spatial indexing, outcome-validated ranking with a trained forecast model, fail-closed distributed controls, and the operational hardening items listed in Section X. BloodLink thereby demonstrates a structured, documented, and reproducibly measured foundation for coordinating emergency blood donation.
 
-The completed system demonstrates that emergency blood coordination can be carried end to end by one platform: from a hospital's structured request, through geographically and clinically aware donor discovery, responses, and reasoned selection, through the tracked physical journey of the chosen donor, to completion, durable history, and donor recognition. The role model proves practical: five portals operate over one codebase and one schema, with access control enforced at the API and reflected in navigation, giving hospitals a dependable picture of every request's stage and replacing the fragmented visibility of informal channels, while ABDM-backed verification keeps unvetted facilities from reaching donors at all.
+## References
 
-Live tracking closes the gap between selection and completion: the hospital observes distance, arrival, and progress in real time over WebSocket, the donor receives guidance, and arrival confirmation ends sharing automatically. Location exposure stays minimal—coordinates are shared only for the selected journey and only with the counterparty facility.
+[1] A. M. Mostafa, A. E. Youssef, and G. Alshorbagy, "A framework for a smart social blood donation system based on mobile cloud computing," Health Informatics—An International Journal, vol. 3, no. 4, pp. 1–10, 2014.
 
-The inventory and camp subsystems extend the platform beyond ad-hoc donor matching into routine blood operations: component-wise stock with expiry classification reflects the different lifetimes of platelets, plasma, and cells, reservations prevent double-commitment of scarce units, and camp management feeds the same history and analytics records as hospital donations.
+[2] K. Swetha and V. Bhavani, "Smart blood bank management based on GPS," International Journal of Food and Nutritional Sciences, vol. 8, no. 2, pp. 434–442, 2019.
 
-Performance measurements show a backend that sustains the tested concurrency with sub-15-millisecond tail latency on plain endpoints and bounded, predictable latency on the matching endpoint, whose database execution measures 2.04 ms at 20,038 donors under a bitmap-index plan and whose ten-second result cache lifts repeated searches from 38 to 1,152 requests per second. The scale experiment separating payload bounding from query tuning carries a practical lesson for similarly structured systems: response shaping, not geometric computation, governs end-to-end latency as data grows. These figures derive from a shared containerized test environment and should not be read as production capacity.
+[3] L. Li, M. Valero, R. Keyser, A. M. Ukuku, and D. Zheng, "Mobile applications for encouraging blood donation: A systematic review and case study," Digital Health, vol. 9, 2023, doi: 10.1177/20552076231203603.
 
-Limitations remain as deployment concerns rather than design gaps: live SMS and email delivery await production gateway credentials and DLT-registered templates (development transports log every message meanwhile), demand forecasting is heuristic pending a trained model, the vector map is intentionally self-contained, WhatsApp was evaluated and deliberately excluded, and background location without an open application is impossible on the web platform by design—so matching relies on last-known coordinates and tracking on consent-based sharing during journeys.
+[4] S. K. Singh, "Blood hub: Blood delivery management system," 2023.
 
-## IX. CONCLUSION
+[5] AI-based blood donation management system, in Proc. ICSSAS, 2023.
 
-This paper presented the completed BloodLink platform, a full-stack, role-based web system that coordinates emergency blood requests across donors, hospitals, blood banks, camp organizers, and administrators. The system unifies request management, Haversine-based geospatial matching with progressive radius search and weighted prioritization, donor responses and selection, live journey tracking with arrival estimation over WebSocket, blood bank inventory with component and expiry control, camp management with attendance and recorded collections, a multi-channel notification center with out-of-app escalation, donation certificates and statistics, platform governance with ABDM-backed facility verification, monitoring, moderation, and audit logs, and analytics with CSV, Excel, and PDF export. Security rests on JWT authentication, dual-channel OTP verification, bcrypt hashing, and role-based authorization enforced at every protected boundary.
-
-Implementation with React.js, Node.js, Express.js, and PostgreSQL yields a practical architecture whose functional completeness was verified both against the 178-item master list and by a 76-check automated regression suite against a live PostgreSQL deployment, and whose performance was baselined under load—including a 2.04 ms indexed geospatial matching query over a 20,038-donor database.
-
-Future work targets production gateway activation with DLT-registered SMS templates, PostGIS-backed spatial indexes beyond the composite-index range, queue-backed scheduling for clustered outreach, trained demand-forecasting models, full cartographic providers, and optional native packaging should background location ever become a requirement.
-
-BloodLink thereby demonstrates a structured, secure, and measurable foundation for coordinating emergency blood donation at platform scale.
-
-## ACKNOWLEDGMENT
-
-The authors thank the Department of Computer Science and Engineering, CVR College of Engineering, for supporting this work.
-
-## REFERENCES
-
-[1] A. M. Mostafa, A. E. Youssef, and G. Alshorbagy, "A Framework for a Smart Social Blood Donation System Based on Mobile Cloud Computing," Health Informatics—An International Journal, 2014.
-
-[2] K. Swetha and O. Bhavani, "ABlood: An Efficient Way to Search Blood Donors Using GPS," International Journal of Advanced Research in Computer and Communication Engineering, 2015.
-
-[3] J. Li, W. Fu, and Y. Huang, "A Survey on Mobile Blood Donation Applications," in Proc. International Conference, 2019.
-
-[4] S. K. Singh, "Blood Hub: Blood Delivery Management System," 2023.
-
-[5] AI-Based Blood Donation Management System, in Proc. ICSSAS, 2023.
-
-[6] Rakt Setu: A MERN-Based Blood Donation Platform, 2024.
+[6] Rakt Setu: A MERN-based blood donation platform, 2024.

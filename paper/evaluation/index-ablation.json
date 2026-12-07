@@ -1,0 +1,273 @@
+{
+  "measured_at": "2026-12-07T12:47:13.738Z",
+  "meta": {
+    "donors": 20126,
+    "eligible_o": 20126,
+    "city": "Ibrahimpatnam",
+    "hosp_lat": 17.4235,
+    "hosp_lng": 78.445
+  },
+  "runs": [
+    {
+      "label": "nearby_2km_index_on",
+      "index_enabled": true,
+      "trials": [
+        {
+          "trial": 1,
+          "execution_ms": 6.928,
+          "planning_ms": 0.668,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Bitmap Heap Scan:donors",
+            "Bitmap Index Scan"
+          ]
+        },
+        {
+          "trial": 2,
+          "execution_ms": 6.936,
+          "planning_ms": 0.358,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Bitmap Heap Scan:donors",
+            "Bitmap Index Scan"
+          ]
+        },
+        {
+          "trial": 3,
+          "execution_ms": 6.481,
+          "planning_ms": 0.341,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Bitmap Heap Scan:donors",
+            "Bitmap Index Scan"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "nearby_2km_index_off",
+      "index_enabled": false,
+      "trials": [
+        {
+          "trial": 1,
+          "execution_ms": 8.314,
+          "planning_ms": 0.325,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 2,
+          "execution_ms": 8.068,
+          "planning_ms": 0.359,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 3,
+          "execution_ms": 12.066,
+          "planning_ms": 0.317,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "nearby_20km_index_on",
+      "index_enabled": true,
+      "trials": [
+        {
+          "trial": 1,
+          "execution_ms": 26.708,
+          "planning_ms": 0.462,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 2,
+          "execution_ms": 26.51,
+          "planning_ms": 0.42,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 3,
+          "execution_ms": 25.192,
+          "planning_ms": 0.33,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "nearby_20km_index_off",
+      "index_enabled": false,
+      "trials": [
+        {
+          "trial": 1,
+          "execution_ms": 25.171,
+          "planning_ms": 0.404,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 2,
+          "execution_ms": 25.208,
+          "planning_ms": 0.343,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 3,
+          "execution_ms": 25.859,
+          "planning_ms": 0.321,
+          "top_nodes": [
+            "Limit",
+            "Sort",
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "progressive_20km_index_on",
+      "index_enabled": true,
+      "trials": [
+        {
+          "trial": 1,
+          "execution_ms": 23.521,
+          "planning_ms": 0.279,
+          "top_nodes": [
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 2,
+          "execution_ms": 27.643,
+          "planning_ms": 0.276,
+          "top_nodes": [
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 3,
+          "execution_ms": 24.793,
+          "planning_ms": 0.305,
+          "top_nodes": [
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "progressive_20km_index_off",
+      "index_enabled": false,
+      "trials": [
+        {
+          "trial": 1,
+          "execution_ms": 26.813,
+          "planning_ms": 0.267,
+          "top_nodes": [
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 2,
+          "execution_ms": 24.854,
+          "planning_ms": 0.315,
+          "top_nodes": [
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        },
+        {
+          "trial": 3,
+          "execution_ms": 21.733,
+          "planning_ms": 0.305,
+          "top_nodes": [
+            "Hash Join",
+            "Seq Scan:users",
+            "Hash",
+            "Seq Scan:donors"
+          ]
+        }
+      ]
+    }
+  ]
+}

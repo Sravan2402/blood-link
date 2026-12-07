@@ -35,14 +35,18 @@ def set_columns(section, num):
     cols.set(qn("w:space"), "240")
 
 def add_runs(par, text, base_bold=False, base_italic=False):
-    """Handle **bold** inline markers."""
-    parts = re.split(r"(\*\*.+?\*\*)", text)
+    """Handle **bold** and `code` inline markers."""
+    parts = re.split(r"(\*\*.+?\*\*|`[^`]+`)", text)
     for part in parts:
         if not part:
             continue
         if part.startswith("**") and part.endswith("**"):
             r = par.add_run(part[2:-2])
             r.bold = True
+        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
+            r = par.add_run(part[1:-1])
+            r.font.name = "Courier New"
+            r.font.size = Pt(9)
         else:
             r = par.add_run(part)
             r.bold = base_bold
@@ -105,10 +109,58 @@ def add_table(rows):
 i = idx
 table_buf = []
 in_table = False
+in_code = False
+code_buf = []
 
 while i < len(lines):
     ln = lines[i]
     stripped = ln.strip()
+
+    # ---- fenced code blocks (pseudocode) ----
+    if stripped.startswith("```"):
+        if in_code:
+            in_code = False
+            p = doc.add_paragraph()
+            p.paragraph_format.space_before = Pt(4)
+            p.paragraph_format.space_after = Pt(4)
+            p.paragraph_format.left_indent = Inches(0.1)
+            for n, cl in enumerate(code_buf):
+                if n:
+                    p.add_run().add_break()
+                r = p.add_run(cl if cl.strip() else " ")
+                r.font.name = "Courier New"
+                r.font.size = Pt(7.5)
+            code_buf = []
+        else:
+            in_code = True
+            code_buf = []
+        i += 1
+        continue
+    if in_code:
+        code_buf.append(ln.rstrip())
+        i += 1
+        continue
+
+    # ---- images with caption ----
+    if stripped.startswith("!["):
+        m = re.match(r"!\[(.*?)\]\((.*?)\)", stripped)
+        if m:
+            cap, path = m.group(1), m.group(2)
+            import os as _os
+            if not _os.path.isabs(path):
+                path = _os.path.join(_os.path.dirname(_os.path.abspath(SRC)), path)
+            if _os.path.exists(path):
+                ip = doc.add_paragraph()
+                ip.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                ip.add_run().add_picture(path, width=Inches(3.4))
+                cp = doc.add_paragraph()
+                cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                cp.paragraph_format.space_after = Pt(8)
+                r = cp.add_run(cap)
+                r.font.size = Pt(9)
+                r.italic = True
+        i += 1
+        continue
 
     # ---- tables ----
     if stripped.startswith("|"):
@@ -130,7 +182,22 @@ while i < len(lines):
         i += 1
         continue
 
-    if stripped.startswith("## "):
+    if stripped.startswith("## Abstract"):
+        body = stripped[len("## Abstract"):].lstrip("—- ").strip()
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        r = p.add_run("Abstract — ")
+        r.bold = True
+        add_runs(p, body)
+    elif stripped.startswith("## Keywords"):
+        body = stripped[len("## Keywords"):].lstrip("—- ").strip()
+        p = doc.add_paragraph()
+        r = p.add_run("Keywords — ")
+        r.bold = True
+        r2 = p.add_run(body)
+        r2.italic = True
+        r2.font.size = Pt(9)
+    elif stripped.startswith("## "):
         heading = stripped.lstrip("# ").strip()
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
