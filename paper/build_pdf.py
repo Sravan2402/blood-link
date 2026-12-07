@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render the completed BloodLink paper in the EXACT format of the original
 IEEE conference PDF (measured metrics replicated below)."""
+import os
 import re
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.colors import black
@@ -8,7 +9,8 @@ from reportlab.lib.enums import TA_JUSTIFY, TA_CENTER, TA_LEFT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
                                 Spacer, Table, TableStyle, NextPageTemplate,
-                                KeepTogether)
+                                KeepTogether, Image as RLImage)
+from PIL import Image as PILImage
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfbase.pdfmetrics import registerFontFamily
@@ -56,6 +58,10 @@ S = {
     "cellh":    st("cellh", fontName="Tinos-Bold", fontSize=8, leading=9.5, alignment=TA_LEFT),
     "ref":      st("ref", fontSize=9, leading=10.4, alignment=TA_LEFT,
                    leftIndent=18.1, firstLineIndent=-18.1, spaceAfter=3),
+    "code":     st("code", alignment=TA_LEFT, fontName="Courier", fontSize=7.6,
+                   leading=9.4, spaceBefore=3, spaceAfter=3),
+    "figcap":   st("figcap", alignment=TA_CENTER, spaceBefore=2, spaceAfter=7,
+                   fontSize=9, leading=10.8),
 }
 
 def esc(t):
@@ -63,6 +69,7 @@ def esc(t):
 
 def inline(t):
     t = esc(t)
+    t = re.sub(r"`([^`]+)`", r'<font face="Courier">\1</font>', t)
     t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
     return t
 
@@ -182,9 +189,50 @@ def is_eq(ln):
     return bool(EQ_RE.search(ln)) and ("=" in ln or " → " in ln)
 
 i = body_start
+in_code = False
+code_buf = []
 while i < len(lines):
     ln = lines[i]
     stripped = ln.strip()
+
+    # fenced code blocks (pseudocode)
+    if stripped.startswith("```"):
+        if in_code:
+            in_code = False
+            if pending_group:
+                story.append(KeepTogether(pending_group)); pending_group = []
+            code_text = "<br/>".join(esc(c) if c.strip() else "&nbsp;" for c in code_buf)
+            story.append(Paragraph(code_text, S["code"]))
+            story.append(Spacer(0, 4))
+            code_buf = []
+        else:
+            in_code = True
+            code_buf = []
+        i += 1
+        continue
+    if in_code:
+        code_buf.append(ln.rstrip())
+        i += 1
+        continue
+
+    # image with caption: ![caption](path)
+    if stripped.startswith("!["):
+        m = re.match(r"!\[(.*?)\]\((.*?)\)", stripped)
+        if m:
+            cap, path = m.group(1), m.group(2)
+            if not path.startswith("/"):
+                path = os.path.join(os.path.dirname(SRC), path)
+            if os.path.exists(path):
+                iw, ih = PILImage.open(path).size
+                h = COL_W * ih / float(iw)
+                img = RLImage(path, width=COL_W, height=h)
+                fl = [img, Paragraph(esc(cap), S["figcap"])]
+                if pending_group:
+                    story.append(KeepTogether(pending_group + fl)); pending_group = []
+                else:
+                    story.append(KeepTogether(fl))
+            i += 1
+            continue
 
     if stripped.startswith("|"):
         cells = [c.strip() for c in stripped.strip("|").split("|")]
@@ -266,7 +314,7 @@ class Doc(BaseDocTemplate):
 
 doc = Doc(OUT, pagesize=letter, leftMargin=M_SIDE, rightMargin=M_SIDE,
           topMargin=M_TOP, bottomMargin=M_BOT,
-          title="BloodLink: A Full-Stack Role-Based Platform for Emergency Blood Request Management, Geospatial Donor Matching, and Live Donation Tracking",
+          title="BloodLink: A Full-Stack Role-Based Platform for Donor Matching and Emergency Blood Request Management",
           author="Gajula Siri Chandana; Sirasuvada Sravan Kumar")
 
 col_h_first = AVAIL_H - HEAD_H
