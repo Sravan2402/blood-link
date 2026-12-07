@@ -12,9 +12,9 @@ CVR College of Engineering
 Ibrahimpatnam, Telangana, India
 sirasravankumar@gmail.com
 
-## Abstract—Emergency treatment often depends on how quickly compatible blood can be arranged, yet the search for a willing donor is still carried out through phone calls, chat groups, and manually maintained lists that cannot weigh blood group, distance, and availability together. This paper presents BloodLink, a role-based web platform that carries an emergency blood request through its complete lifecycle—creation, donor discovery, donor responses, hospital selection, completion, and durable history—for five stakeholder roles: donor, hospital, blood bank, camp organizer, and administrator. Candidate donors are filtered by blood group, availability, and eligibility, measured by great-circle distance from stored profile coordinates, searched through progressively widening radii (2–20 km), and ordered by a transparent priority score; a composite geospatial index and a bounding-box pre-filter support the hot search path. Ephemeral state—short-TTL query caches, one-time passwords, session denylists, rate-limit windows, and notification fan-out—resides in an optional Redis layer, while PostgreSQL remains the sole durable store. On a 20,126-donor dataset, Autocannon tests at 1, 10, and 25 connections show the cached nearby-donor endpoint sustaining 990–1,664 requests per second with worst-trial P99 latency of 2–30 ms, versus 36.6–68.6 requests per second with the cache bypassed, and EXPLAIN ANALYZE places the indexed 2 km search at 6.6 ms median. The React client ships as a standalone demonstration artifact; no production deployment or trained predictive model is claimed.
+## Abstract—Emergency treatment often depends on how quickly compatible blood can be arranged, yet the search for a willing donor is still carried out through phone calls, chat groups, and manually maintained lists that cannot weigh blood group, distance, and availability together. This paper presents BloodLink, a role-based web platform that carries an emergency blood request through its complete lifecycle—creation, donor discovery, donor responses, hospital selection, completion, and durable history—for five stakeholder roles: donor, hospital, blood bank, camp organizer, and administrator. Candidate donors are filtered by blood group, availability, and eligibility, measured by great-circle distance from stored profile coordinates, searched through progressively widening radii (2–20 km), and ordered by a transparent priority score; a composite geospatial index and a bounding-box pre-filter support the hot search path. Ephemeral state—short-TTL query caches, one-time passwords, session denylists, rate-limit windows, and notification fan-out—resides in an optional Redis layer, while PostgreSQL remains the sole durable store. On a 20,126-donor dataset, Autocannon tests at 1, 10, and 25 connections show a process-local cached nearby-donor endpoint (Redis disabled during testing) sustaining 990–1,664 requests per second with worst-trial P99 latency of 2–30 ms, versus 36.6–68.6 requests per second with the cache bypassed, and EXPLAIN ANALYZA places the indexed 2 km search at 6.6 ms median. The React client ships as a standalone demonstration artifact; no production deployment or trained predictive model is claimed.
 
-## Keywords—Blood Donation, Emergency Blood Request, Donor Matching, Geospatial Search, Haversine Distance, Role-Based Access Control, Redis, PostgreSQL, REST API, Autocannon
+## Keywords—Blood Donation, Emergency Blood Request, Donor Matching, Geospatial Search, Great-Circle Distance, Role-Based Access Control, Redis, PostgreSQL, REST API, Autocannon
 
 ## I. Introduction
 
@@ -107,11 +107,11 @@ Creation triggers the first discovery path: a bounded nearest-neighbour query th
 1. **Hospital creates an emergency request** with blood group, units, urgency, deadline, and facility location.
 2. **Blood-group filter:** the system selects donors whose profile blood group equals the requested group.
 3. **Availability and eligibility filter:** candidates must have `available_for_requests` and `eligibility_status` set and non-null stored coordinates; recency of donation is surfaced to the hospital for human judgement but is not an automated score term.
-4. **Great-circle distance:** for every surviving candidate, distance from the facility is computed in SQL with the Haversine formula over stored coordinates:
+4. **Great-circle distance:** for every surviving candidate, the geographical distance between the hospital and the donor is calculated in SQL using the spherical law-of-cosines formula based on their stored latitude and longitude coordinates; the calculated distance identifies donors within the specified search radius:
 
-d = 2R · arcsin( √( sin²(Δφ/2) + cos φ1 · cos φ2 · sin²(Δλ/2) ) )  (1)
+d = 6371 · acos( cos φ1 · cos φ2 · cos Δλ + sin φ1 · sin φ2 )  (1)
 
-where R = 6371 km, φ denotes latitude, λ denotes longitude, and Δφ, Δλ are their differences. The implementation evaluates the spherical law-of-cosines equivalent, 6371 · acos( cos φ1 · cos φ2 · cos Δλ + sin φ1 · sin φ2 ), with the argument clamped to [−1, 1] for numerical safety. Coordinates are stored in the profile and updated explicitly by the donor (optionally with the browser's geolocation at that moment); there is no continuous background tracking.
+where 6371 is Earth's radius in kilometres, φ denotes latitude, λ denotes longitude, and Δλ is the longitude difference. The arccosine argument is clamped to [−1, 1] for numerical safety; this form is mathematically equivalent to the Haversine formula on a sphere. Coordinates are stored in the profile and updated explicitly by the donor (optionally with the browser's geolocation at that moment); there is no continuous background tracking.
 
 5. **Progressive radii:** the search walks the radius ladder [2, 5, 10, 15, 20] km and stops at the first ring that yields at least one candidate, so nearer donors are preferred while coverage remains achievable for scarce groups.
 6. **Prioritization:** each candidate receives a published, deterministic score:
@@ -169,7 +169,7 @@ Table I lists the technologies used in the implementation.
 | Realtime | WebSocket (`ws`) rooms for notification fan-out; REST fallback |
 | Authentication | JWT (4 h) + bcrypt + dual-channel OTP (email/SMS adapters) |
 | Authorization | Role-based middleware over five roles |
-| API | REST, 93 endpoints, JSON |
+| API | REST, 93 business endpoints, JSON |
 | Distance search | SQL great-circle on a 6371 km sphere |
 | Load testing | Autocannon 9.0 |
 | Query analysis | EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) |
@@ -183,7 +183,7 @@ The schema is organized around a central `users` table with one-to-one role prof
 
 ### C. Redis: Ephemeral Operations with Explicit TTLs
 
-Redis is optional (`REDIS_URL`); when absent, every operation below falls back to an in-process equivalent, so a single instance needs no external service. Table II summarizes the implemented operations—only these run on Redis today.
+Redis is optional (`REDIS_URL`); when it is absent, the caches and OTP operations below use in-process equivalents (a local LRU and an in-process code map), and session revocation falls back to a database status recheck, so a single instance needs no external service. Table II summarizes the implemented operations—only these run on Redis today.
 
 **TABLE II — Implemented Redis Operations**
 
@@ -202,7 +202,7 @@ Redis and PostgreSQL are complementary, not redundant: PostgreSQL owns every dur
 
 ### D. Authentication and API Surface
 
-Registration hashes passwords with bcrypt, requires OTP verification of both email and mobile before first login, and issues a signed JWT with a four-hour expiry. Every protected route validates the token and rechecks session validity—the denylist above, or a direct database status recheck when Redis is off—before the caller's role gates the operation. The API comprises 93 REST endpoints across nine route modules: authentication and profile; blood requests with creation fan-out, bounded nearby search, progressive matching, responses, selection, completion, and history; inventory and transfers; hospital-to-hospital requests; camps; administration and moderation; notifications; search, reports, and insights. A 76-check API regression suite exercises these paths against a live PostgreSQL deployment.
+Registration hashes passwords with bcrypt, requires OTP verification of both email and mobile before first login, and issues a signed JWT with a four-hour expiry. Every protected route validates the token and rechecks session validity—the denylist above, or a direct database status recheck when Redis is off—before the caller's role gates the operation. The API comprises 93 business endpoints (94 registered routes, one of which is a test route) across nine route modules: authentication and profile; blood requests with creation fan-out, bounded nearby search, progressive matching, responses, selection, completion, and history; inventory and transfers; hospital-to-hospital requests; camps; administration and moderation; notifications; search, reports, and insights. A 76-check API regression suite exercises these paths against a live PostgreSQL deployment.
 
 ## VIII. Experimental Setup and Evaluation
 
