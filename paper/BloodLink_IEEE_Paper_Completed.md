@@ -118,28 +118,28 @@ Availability and eligibility are pre-filters, not score terms; the score depends
 The complete routine is given as pseudocode below.
 
 ```text
-function findDonorsProgressively(req):   // req: group, lat, lng
-  radii = [2, 5, 10, 15, 20]            // km, progressive
-  for radius in radii:
-    // steps 2-3: group, availability,
-    // eligibility, non-null coordinates
-    D = SELECT donors WHERE blood_group
-          = req.blood_group
-          AND available AND eligible
-          AND lat NOT NULL AND lng NOT NULL
-    // step 4: great-circle distance (1)
-    compute distance_km for each d in D
-    keep d where distance_km <= radius   // step 5
-    if D is empty: continue
-    // step 6: priority score (2)
-    for d in D:
-      d.score = 100 - 5 * distance_km(d)
-        + (recentAlcohol(d) ? -20 : +20)
-    sort D by score descending
-    persist blood_request_matches(req, D,
-                                  radius)
-    return (radius, D)       // first non-empty
-  return (20 km, empty)      // none within 20
+Algorithm: findDonorsProgressively(group, lat, lng)
+
+ 1  radii <- [2, 5, 10, 15, 20]            // progressive rings, km
+ 2  for r in radii:
+ 3     // steps 2-3: blood group, availability,
+ 4     // eligibility, non-null coordinates
+ 5     D <- SELECT donors WHERE blood_group = group
+ 6            AND available AND eligible
+ 7            AND lat NOT NULL AND lng NOT NULL
+ 8     // step 4: great-circle distance, eq. (1)
+ 9     for d in D:
+10         d.dist <- distance(lat, lng, d.lat, d.lng)
+11     keep only d with d.dist <= r         // step 5
+12     if D is empty: continue
+13     // step 6: priority score, eq. (2)
+14     for d in D:
+15         d.score <- 100 - 5 * d.dist
+16                    + (recentAlcohol(d) ? -20 : +20)
+17     sort D by score descending
+18     persist blood_request_matches(group, D, r)
+19     return (r, D)                        // first non-empty ring
+20  return (20 km, empty)                  // no donor within 20 km
 ```
 
 ### C. Response, Selection, and Completion
