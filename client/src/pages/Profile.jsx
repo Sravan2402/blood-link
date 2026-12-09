@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import api from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
+import { navigate } from "../router/useRoute";
+import { donorProfileIncomplete } from "../lib/profileGate";
 import {
   Alert,
   Button,
@@ -27,16 +29,16 @@ function emptyForm(user, role) {
   if (role === "DONOR") {
     return {
       ...base,
-      blood_group: "",
-      gender: "",
-      dob: "",
-      weight: "",
-      city: "",
-      state: "",
-      last_donation_date: "",
-      alcohol_consumed_recently: false,
-      latitude: "",
-      longitude: "",
+      blood_group: user?.blood_group || "",
+      gender: user?.gender || "",
+      dob: user?.dob || "",
+      weight: user?.weight ?? "",
+      city: user?.city || "",
+      state: user?.state || "",
+      last_donation_date: user?.last_donation_date || "",
+      alcohol_consumed_recently: !!user?.alcohol_consumed_recently,
+      latitude: user?.latitude ?? "",
+      longitude: user?.longitude ?? "",
     };
   }
   if (role === "HOSPITAL") {
@@ -125,15 +127,26 @@ export default function Profile() {
     setSuccess("");
     setSubmitting(true);
     try {
+      const wasIncomplete = donorProfileIncomplete(user);
       if (isDemo) {
         // Demo portals keep changes locally.
-        setSuccess("Profile updated successfully.");
-        notify("Profile updated successfully.", "success");
-        setUser({ ...user, ...form });
+        const merged = { ...user, ...form };
+        setUser(merged);
+        const gateCleared = wasIncomplete && !donorProfileIncomplete(merged);
+        setSuccess(gateCleared ? "Profile completed." : "Profile updated successfully.");
+        notify(
+          gateCleared ? "Profile completed — opening your dashboard." : "Profile updated successfully.",
+          "success",
+        );
+        if (gateCleared) navigate("/app/dashboard");
       } else {
         const payload = { ...form };
         if (role === "DONOR") {
           payload.weight = payload.weight ? Number(payload.weight) : null;
+          payload.latitude =
+            payload.latitude === "" || payload.latitude == null ? null : Number(payload.latitude);
+          payload.longitude =
+            payload.longitude === "" || payload.longitude == null ? null : Number(payload.longitude);
         }
         if (role === "HOSPITAL") {
           payload.latitude = payload.latitude ? Number(payload.latitude) : null;
@@ -142,8 +155,13 @@ export default function Profile() {
         await api.put("/auth/profile", payload);
         const fresh = await refreshProfile();
         setUser(fresh);
-        setSuccess("Profile updated successfully.");
-        notify("Profile updated successfully.", "success");
+        const gateCleared = wasIncomplete && !donorProfileIncomplete(fresh);
+        setSuccess(gateCleared ? "Profile completed." : "Profile updated successfully.");
+        notify(
+          gateCleared ? "Profile completed — opening your dashboard." : "Profile updated successfully.",
+          "success",
+        );
+        if (gateCleared) navigate("/app/dashboard");
       }
     } catch (err) {
       setError(err.response?.data?.message || "Failed to update profile.");
@@ -207,6 +225,12 @@ export default function Profile() {
 
         <Card className="form-card">
           <form onSubmit={handleSave} className="form-grid">
+            {role === "DONOR" && donorProfileIncomplete(user) && (
+              <Alert tone="info">
+                Complete all required details below — blood group, gender, date of birth,
+                weight, city, and location — before entering your dashboard.
+              </Alert>
+            )}
             <Alert tone="error" onClose={() => setError("")}>{error}</Alert>
             <Alert tone="success" onClose={() => setSuccess("")}>{success}</Alert>
 

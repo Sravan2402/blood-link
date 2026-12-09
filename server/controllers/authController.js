@@ -243,12 +243,13 @@ const login = async (req, res) => {
 
     // Remove password before sending response
     const { password_hash, ...userData } = user;
+    const safeUser = await attachDonorProfile(userData);
 
     return res.status(200).json({
       success: true,
       message: "Login successful",
       token,
-      user: userData,
+      user: safeUser,
     });
   } catch (error) {
     console.error("Login Error:", error);
@@ -259,6 +260,27 @@ const login = async (req, res) => {
     });
   }
 };
+
+// Donor details live in the donors table. Merge them into the user object so
+// the client can (a) enforce the donor profile gate and (b) prefill the form.
+const DONOR_PROFILE_SQL = `
+  SELECT blood_group, gender,
+         to_char(dob, 'YYYY-MM-DD') AS dob,
+         weight, city, latitude, longitude,
+         to_char(last_donation_date, 'YYYY-MM-DD') AS last_donation_date,
+         alcohol_consumed_recently, available_for_requests, eligibility_status
+  FROM donors WHERE user_id = $1`;
+
+async function attachDonorProfile(user) {
+  if (!user || user.role !== "DONOR") return user;
+  try {
+    const d = await pool.query(DONOR_PROFILE_SQL, [user.user_id]);
+    if (d.rows[0]) return { ...user, ...d.rows[0] };
+  } catch (err) {
+    console.error("Attach Donor Profile Error:", err.message);
+  }
+  return user;
+}
 
 const getProfile = async (req, res) => {
   try {
@@ -277,9 +299,11 @@ const getProfile = async (req, res) => {
       });
     }
 
+    const user = await attachDonorProfile(result.rows[0]);
+
     return res.status(200).json({
       success: true,
-      user: result.rows[0],
+      user,
     });
   } catch (error) {
     console.error("Get Profile Error:", error);
@@ -322,10 +346,19 @@ const updateProfile = async (req, res) => {
       });
     }
 
-    // Update donor details
+    // Update donor details (these are the fields the donor profile gate requires)
     if (role === "DONOR") {
-      const { blood_group, gender, dob, weight, city, last_donation_date } =
-        req.body;
+      const {
+        blood_group,
+        gender,
+        dob,
+        weight,
+        city,
+        last_donation_date,
+        latitude,
+        longitude,
+        alcohol_consumed_recently,
+      } = req.body;
 
       await client.query(
         `UPDATE donors
@@ -334,9 +367,23 @@ const updateProfile = async (req, res) => {
              dob = COALESCE($3, dob),
              weight = COALESCE($4, weight),
              city = COALESCE($5, city),
-             last_donation_date = COALESCE($6, last_donation_date)
-         WHERE user_id = $7`,
-        [blood_group, gender, dob, weight, city, last_donation_date, userId],
+             last_donation_date = COALESCE($6, last_donation_date),
+             latitude = COALESCE($7, latitude),
+             longitude = COALESCE($8, longitude),
+             alcohol_consumed_recently = COALESCE($9, alcohol_consumed_recently)
+         WHERE user_id = $10`,
+        [
+          blood_group,
+          gender,
+          dob,
+          weight,
+          city,
+          last_donation_date,
+          latitude,
+          longitude,
+          alcohol_consumed_recently,
+          userId,
+        ],
       );
     }
 

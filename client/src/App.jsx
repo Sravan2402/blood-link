@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ToastProvider, useToast } from "./contexts/ToastContext";
 import { navigate, useRoute } from "./router/useRoute";
+import { donorProfileIncomplete } from "./lib/profileGate";
 import PublicLayout from "./components/PublicLayout";
 import PortalLayout from "./components/PortalLayout";
 import { Spinner } from "./components/ui";
@@ -261,7 +262,7 @@ function PortalPage({ role, segments }) {
 }
 
 function Router() {
-  const { isAuthenticated, loading, logout, role } = useAuth();
+  const { isAuthenticated, loading, logout, role, user } = useAuth();
   const { notify } = useToast();
   const route = useRoute();
   const [first] = route.segments;
@@ -282,12 +283,21 @@ function Router() {
 
   const isMobileRoute = first === "m";
 
+  // Donor profile gate: donors must complete their details before the portal.
+  const needsDonorSetup = donorProfileIncomplete(user);
+
   // Redirect effects — must run unconditionally before any early return.
   useEffect(() => {
     if (isAuthenticated && !isPortalRoute && !isMobileRoute) {
       navigate("/app/dashboard");
     }
   }, [isAuthenticated, isPortalRoute, isMobileRoute, first]);
+
+  useEffect(() => {
+    if (needsDonorSetup && isPortalRoute && route.segments[1] !== "profile") {
+      navigate("/app/profile");
+    }
+  }, [needsDonorSetup, isPortalRoute, route.segments]);
 
   // The app starts at the login page: unauthenticated visitors on the root
   // path are sent to /login instead of the public home page.
@@ -340,9 +350,15 @@ function Router() {
 
   // Portal (authenticated).
   if (isPortalRoute) {
+    // Donors with an incomplete profile always see the profile page,
+    // even before the redirect effect updates the URL.
+    const portalSegments =
+      needsDonorSetup && route.segments[1] !== "profile"
+        ? ["profile"]
+        : route.segments.slice(1);
     return (
       <PortalLayout>
-        <PortalPage role={role} segments={route.segments.slice(1)} />
+        <PortalPage role={role} segments={portalSegments} />
       </PortalLayout>
     );
   }
