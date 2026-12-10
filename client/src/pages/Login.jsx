@@ -90,7 +90,11 @@ export default function Login() {
             />
           </Field>
 
-          <Button type="submit" className="auth-form__submit" disabled={submitting}>
+          <Button
+            type="submit"
+            className="auth-form__submit"
+            disabled={submitting}
+          >
             {submitting ? "Signing in…" : "Sign In"}
           </Button>
 
