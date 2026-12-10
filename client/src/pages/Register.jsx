@@ -3,7 +3,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { navigate } from "../router/useRoute";
 import { Alert, Button, Field } from "../components/ui";
-import { ROLES } from "../lib/constants";
+import { ROLES, BLOOD_GROUPS, GENDERS } from "../lib/constants";
 
 const EMPTY_FORM = {
   role: "DONOR",
@@ -13,6 +13,14 @@ const EMPTY_FORM = {
   password: "",
   hospital_name: "",
   registration_number: "",
+  // Donor details — mandatory for the DONOR role (profile gate).
+  blood_group: "",
+  gender: "",
+  dob: "",
+  weight: "",
+  city: "",
+  latitude: "",
+  longitude: "",
 };
 
 export default function Register() {
@@ -26,6 +34,25 @@ export default function Register() {
     setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
   const isHospital = form.role === "HOSPITAL";
+  const isDonor = form.role === "DONOR";
+
+  const useMyLocation = () => {
+    if (!navigator.geolocation) {
+      setError("Geolocation is not supported by this browser.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          latitude: Number(pos.coords.latitude.toFixed(6)),
+          longitude: Number(pos.coords.longitude.toFixed(6)),
+        }));
+        setError("");
+      },
+      () => setError("Could not get your location — enter latitude and longitude manually.")
+    );
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -36,6 +63,15 @@ export default function Register() {
       if (!isHospital) {
         delete payload.hospital_name;
         delete payload.registration_number;
+      }
+      if (!isDonor) {
+        delete payload.blood_group;
+        delete payload.gender;
+        delete payload.dob;
+        delete payload.weight;
+        delete payload.city;
+        delete payload.latitude;
+        delete payload.longitude;
       }
       const user = await register(payload);
       if (user.needsVerification) {
@@ -136,6 +172,106 @@ export default function Register() {
               className="input"
             />
           </Field>
+
+          {isDonor && (
+            <>
+              <Field label="Blood group" htmlFor="blood_group">
+                <select
+                  id="blood_group"
+                  required
+                  value={form.blood_group}
+                  onChange={update("blood_group")}
+                  className="input"
+                >
+                  <option value="">Select…</option>
+                  {BLOOD_GROUPS.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Gender" htmlFor="gender">
+                <select
+                  id="gender"
+                  required
+                  value={form.gender}
+                  onChange={update("gender")}
+                  className="input"
+                >
+                  <option value="">Select…</option>
+                  {GENDERS.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Date of birth" htmlFor="dob">
+                <input
+                  id="dob"
+                  type="date"
+                  required
+                  value={form.dob}
+                  onChange={update("dob")}
+                  className="input"
+                />
+              </Field>
+              <Field label="Weight (kg)" htmlFor="weight">
+                <input
+                  id="weight"
+                  type="number"
+                  min="0"
+                  required
+                  placeholder="60"
+                  value={form.weight}
+                  onChange={update("weight")}
+                  className="input"
+                />
+              </Field>
+              <Field label="City" htmlFor="city">
+                <input
+                  id="city"
+                  required
+                  placeholder="Hyderabad"
+                  value={form.city}
+                  onChange={update("city")}
+                  className="input"
+                />
+              </Field>
+              <Field
+                label="Location"
+                hint="Required to find donors near hospitals"
+              >
+                <div className="location-row">
+                  <input
+                    aria-label="Latitude"
+                    type="number"
+                    step="any"
+                    required
+                    placeholder="Latitude"
+                    value={form.latitude}
+                    onChange={update("latitude")}
+                    className="input"
+                  />
+                  <input
+                    aria-label="Longitude"
+                    type="number"
+                    step="any"
+                    required
+                    placeholder="Longitude"
+                    value={form.longitude}
+                    onChange={update("longitude")}
+                    className="input"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={useMyLocation}
+                >
+                  Use my current location
+                </Button>
+              </Field>
+            </>
+          )}
 
           {isHospital && (
             <>

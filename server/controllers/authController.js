@@ -24,6 +24,13 @@ const register = async (req, res) => {
       bank_name,
       license_number,
       organization_name,
+      blood_group,
+      gender,
+      dob,
+      weight,
+      city,
+      latitude,
+      longitude,
     } = req.body;
 
     if (!full_name || !email || !phone || !password || !role) {
@@ -68,7 +75,23 @@ const register = async (req, res) => {
     const userId = newUser.rows[0].user_id;
 
     if (userRole === "DONOR") {
-      await client.query("INSERT INTO donors (user_id) VALUES ($1)", [userId]);
+      // Donor details are collected on the registration form; the profile
+      // gate treats them as required, so save whatever was provided here.
+      await client.query(
+        `INSERT INTO donors
+           (user_id, blood_group, gender, dob, weight, city, latitude, longitude)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          userId,
+          blood_group || null,
+          gender || null,
+          dob || null,
+          weight != null && weight !== "" ? Number(weight) : null,
+          city || null,
+          latitude != null && latitude !== "" ? Number(latitude) : null,
+          longitude != null && longitude !== "" ? Number(longitude) : null,
+        ],
+      );
     }
     if (userRole === "HOSPITAL") {
       if (!hospital_name || !registration_number) {
