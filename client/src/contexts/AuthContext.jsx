@@ -83,15 +83,18 @@ export function AuthProvider({ children }) {
       setUser(user);
       return user;
     }
-    // Backend roles: try the real server first, but if it is unreachable
-    // (no server running), fall back to a demo session so the user can
-    // still navigate without credentials.
+    // Backend roles: try the real server first. Fall back to a demo session
+    // ONLY when the backend is unreachable (network error, no response) so
+    // the standalone frontend stays explorable. Real API errors — wrong
+    // password, missing account, verification required, suspended account —
+    // must surface to the user instead of silently becoming a demo login.
     try {
       const res = await api.post("/auth/login", { email, password, role });
       localStorage.setItem("token", res.data.token);
       setUser(res.data.user);
       return res.data.user;
-    } catch {
+    } catch (err) {
+      if (err.response) throw err;
       const user = makeDemoUser({ email: email || `demo-${role.toLowerCase()}@bloodlink.test` }, role);
       const token = `demo-${role}-${Date.now()}`;
       localStorage.setItem("token", token);
