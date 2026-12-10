@@ -126,19 +126,29 @@ async function issueOtp({ userId, channel, purpose = "VERIFICATION", target }) {
   // single active code per slot: overwriting the key invalidates the previous one
   await saveOtp(otpKey(channel, purpose, userId), { codeHash, attempts: 0, target });
 
-  // deliver through the configured gateway (dev transport logs it)
+  // deliver through the configured gateway (dev transport logs it).
+  // A gateway failure must never break the flow — fall back to the dev
+  // transport so the code is still shown/logged and the user can continue.
   let delivery = { delivered: false, transport: "dev-log" };
-  if (channel === "EMAIL") {
-    delivery = await sendEmail({
-      to: target,
-      subject: "BloodLink verification code",
-      text: `Your BloodLink verification code is ${code}. It expires in ${TTL_MINUTES} minutes. Do not share this code.`,
-    });
-  } else {
-    delivery = await sendSms({
-      to: target,
-      text: `BloodLink verification code: ${code} (expires in ${TTL_MINUTES} min). Do not share it.`,
-    });
+  try {
+    if (channel === "EMAIL") {
+      delivery = await sendEmail({
+        to: target,
+        subject: "BloodLink verification code",
+        text: `Your BloodLink verification code is ${code}. It expires in ${TTL_MINUTES} minutes. Do not share this code.`,
+      });
+    } else {
+      delivery = await sendSms({
+        to: target,
+        text: `BloodLink verification code: ${code} (expires in ${TTL_MINUTES} min). Do not share it.`,
+        code,
+      });
+    }
+  } catch (err) {
+    console.warn(
+      `⚠️ [otp] ${channel} gateway failed (${err.message}); using dev transport instead`,
+    );
+    delivery = { delivered: false, transport: "dev-log" };
   }
 
   // In dev (no real gateway) return the code so flows are testable.

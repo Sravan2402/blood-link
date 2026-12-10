@@ -2,8 +2,10 @@
  * Gateway adapters for OTP / notification delivery.
  *
  * Email: SMTP via nodemailer when SMTP_HOST is configured.
- * SMS:   Twilio-compatible REST API when TWILIO_* vars are configured
- *        (works with Twilio and any provider exposing the same API).
+ * SMS:   2Factor (India, OTP-focused) when TWOFACTOR_API_KEY is set —
+ *        otherwise the Twilio-compatible REST API when TWILIO_* vars are
+ *        configured (works with Twilio and any provider exposing the same
+ *        API).
  *
  * When credentials are absent the DEV transport logs the message and the
  * caller may surface the OTP in the API response for testing. Swapping in
@@ -12,12 +14,23 @@
 const nodemailer = require("nodemailer");
 
 const emailConfigured = () => Boolean(process.env.SMTP_HOST);
+const twoFactorConfigured = () => Boolean(process.env.TWOFACTOR_API_KEY);
 const smsConfigured = () =>
   Boolean(
-    process.env.TWILIO_ACCOUNT_SID &&
-      process.env.TWILIO_AUTH_TOKEN &&
-      process.env.TWILIO_FROM_NUMBER,
+    twoFactorConfigured() ||
+      (process.env.TWILIO_ACCOUNT_SID &&
+        process.env.TWILIO_AUTH_TOKEN &&
+        process.env.TWILIO_FROM_NUMBER),
   );
+
+// 2Factor expects the recipient with country code: +91XXXXXXXXXX.
+// Stored numbers may look like "+91 98765 43210" — normalise to "+" + digits,
+// assuming the Indian country code for a bare 10-digit number.
+function normalizePhone(to) {
+  let digits = String(to || "").replace(/\D/g, "");
+  if (digits.length === 10) digits = "91" + digits;
+  return "+" + digits;
+}
 
 let transporter = null;
 function getTransporter() {
@@ -49,7 +62,30 @@ async function sendEmail({ to, subject, text, html }) {
   return { delivered: true, transport: "smtp" };
 }
 
-async function sendSms({ to, text }) {
+async function sendSms({ to, text, code }) {
+  // 2Factor takes priority when configured. Its classic API only carries
+  // OTP codes, so messages without a code (notifications) stay on the log.
+  if (twoFactorConfigured()) {
+    if (!code) {
+      console.log(`📱 [dev sms] to=${to} :: ${text}`);
+      return { delivered: false, transport: "dev-log" };
+    }
+    const phone = normalizePhone(to);
+    const res = await fetch(
+      `https://2factor.in/API/V1/${process.env.TWOFACTOR_API_KEY}/SMS/${encodeURIComponent(phone)}/${code}`,
+      { method: "GET" },
+    );
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {
+      /* non-JSON body — handled below */
+    }
+    if (!res.ok || data.Status !== "Success") {
+      throw new Error(`2Factor error: ${data.Details || res.status}`);
+    }
+    return { delivered: true, transport: "2factor" };
+  }
   if (!smsConfigured()) {
     console.log(`📱 [dev sms] to=${to} :: ${text}`);
     return { delivered: false, transport: "dev-log" };
