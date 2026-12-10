@@ -28,6 +28,11 @@ export default function Login() {
       notify(`Welcome back, ${user.full_name}!`, "success");
       navigate("/dashboard");
     } catch (err) {
+      if (err.response?.data?.code === "VERIFICATION_REQUIRED") {
+        notify("Verify your email and mobile number to continue.", "info");
+        navigate(`/otp?email=${encodeURIComponent(form.email)}`);
+        return;
+      }
       const msg =
         err.response?.data?.message ||
         "Unable to sign in. Please check your credentials.";

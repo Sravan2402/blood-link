@@ -114,15 +114,29 @@ export function AuthProvider({ children }) {
       return user;
     }
     // Registration does not return a token, so sign in immediately after.
-    await api.post("/auth/register", payload);
-    const loginRes = await api.post("/auth/login", {
-      email: payload.email,
-      password: payload.password,
-      role: payload.role,
-    });
-    localStorage.setItem("token", loginRes.data.token);
-    setUser(loginRes.data.user);
-    return loginRes.data.user;
+    const regRes = await api.post("/auth/register", payload);
+    try {
+      const loginRes = await api.post("/auth/login", {
+        email: payload.email,
+        password: payload.password,
+        role: payload.role,
+      });
+      localStorage.setItem("token", loginRes.data.token);
+      setUser(loginRes.data.user);
+      return loginRes.data.user;
+    } catch (err) {
+      // New accounts must verify email + mobile first — hand the caller a
+      // flag (plus the dev-transport code the register response carries)
+      // so it can open the real OTP screen instead of failing.
+      if (err.response?.data?.code === "VERIFICATION_REQUIRED") {
+        return {
+          needsVerification: true,
+          email: payload.email,
+          devCode: regRes.data?.verification?.devCode || null,
+        };
+      }
+      throw err;
+    }
   }, []);
 
   const logout = useCallback(() => {

@@ -38,6 +38,14 @@ export default function Register() {
         delete payload.registration_number;
       }
       const user = await register(payload);
+      if (user.needsVerification) {
+        // Registration already sent the email OTP (60s resend cooldown) —
+        // hand its dev-transport code to the OTP screen via sessionStorage.
+        if (user.devCode) sessionStorage.setItem("otpDevCode", user.devCode);
+        notify("Verify your email and mobile number to continue.", "info");
+        navigate(`/otp?email=${encodeURIComponent(user.email)}`);
+        return;
+      }
       notify(`Account created. Welcome, ${user.full_name}!`, "success");
       navigate("/dashboard");
     } catch (err) {
