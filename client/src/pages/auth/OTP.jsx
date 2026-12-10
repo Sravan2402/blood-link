@@ -15,11 +15,12 @@ export default function OTP() {
   const route = useRoute();
   const email = route.query.get("email") || "";
 
-  const [step, setStep] = useState("email"); // "email" | "phone"
+  const [step, setStep] = useState("phone"); // "phone" | "email" — mobile first
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [devCode, setDevCode] = useState("");
+  const [emailDev, setEmailDev] = useState(""); // code from the register response
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const timerRef = useRef(null);
@@ -69,19 +70,17 @@ export default function OTP() {
     }
   };
 
-  // Prefer the code the register response handed us (registration already
-  // sent the email OTP — re-requesting would hit the 60 s cooldown).
+  // Flow: verify MOBILE first, then EMAIL. The register response already
+  // carries the email code — stash it for step 2 and request the SMS code
+  // now (SMS cooldown is independent, so this is safe right after signup).
   useEffect(() => {
     if (!email) return;
     const stored = sessionStorage.getItem("otpDevCode");
     if (stored) {
       sessionStorage.removeItem("otpDevCode");
-      setDevCode(stored);
-      setInfo(`Verification code sent to ${email}.`);
-      startCooldown(60);
-    } else {
-      requestCode("EMAIL"); // refresh / direct link — graceful on cooldown
+      setEmailDev(stored);
     }
+    requestCode("PHONE");
     return () => clearInterval(timerRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [email]);
@@ -98,18 +97,24 @@ export default function OTP() {
       const path =
         step === "email" ? "/auth/verify/email" : "/auth/verify/phone";
       const res = await api.post(path, { email, code });
-      if (step === "email") {
-        setStep("phone");
+      if (step === "phone") {
+        // Mobile done → email step, using the code registration sent.
+        setStep("email");
         setCode("");
-        setInfo("Email verified ✓ — now verify your mobile number.");
         setDevCode("");
         setBusy(false);
-        await requestCode("PHONE");
+        if (emailDev) {
+          setInfo(`Mobile verified ✓ — enter the email code sent to ${email}.`);
+          setDevCode(emailDev);
+          startCooldown(60);
+        } else {
+          await requestCode("EMAIL");
+        }
         return;
       }
       // Both channels verified — send the user to sign in.
       setStep("done");
-      notify("Email and mobile verified — sign in to continue.", "success");
+      notify("Mobile and email verified — sign in to continue.", "success");
       navigate("/login");
     } catch (err) {
       setError(
