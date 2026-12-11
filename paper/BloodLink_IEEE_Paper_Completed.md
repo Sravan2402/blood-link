@@ -26,17 +26,17 @@ This paper presents BloodLink, which addresses that need. Every authenticated us
 
 Six representative efforts are summarized and contrasted with the present work.
 
-**A. Mobile Cloud-Based Donation Frameworks.** Mostafa et al. [1] proposed a mobile-cloud framework with central donor records; a central registry alone, however, does not select donors for one urgent request by compatibility, distance, and willingness at that moment.
+**A. Mobile Cloud-Based Donation Frameworks.** Mostafa et al. [1] proposed a mobile-cloud framework with central donor records; a central registry alone, however, does not select donors for one urgent request by compatibility, distance, and willingness at that moment. Nabil et al. [7] combined a cloud-hosted web application with a mobile client so donors, patients, and blood banks could coordinate offers and requests from one online system.
 
-**B. GPS-Based Donor Search.** Swetha and Bhavani [2] used GPS-driven nearest-neighbour selection to locate compatible donors near a patient. BloodLink keeps the location principle but embeds it in a complete request lifecycle with explicit availability and eligibility gates and an exposed ranking formula rather than a black box.
+**B. GPS-Based Donor Search.** Swetha and Bhavani [2] used GPS-driven nearest-neighbour selection to locate compatible donors near a patient. Later systems pushed the same idea further: BDonor used GPS and mobile crowdsourcing to search donors within a 5 km radius [8], a geo-location-based mobile service dynamically notified the nearest donors during medical emergencies [9], and a serverless cloud implementation paired location-based donor search with interactive mapping [10]. BloodLink keeps the location principle but embeds it in a complete request lifecycle with explicit availability and eligibility gates and an exposed ranking formula rather than a black box.
 
-**C. Mobile Donation Applications.** Li et al. [3] reviewed 37 mobile blood-donation app studies—44.1% focus on finding donors—and reported donor-finding latencies of roughly 145–500 ms for GPS-based prototypes; those conditions differ from ours and are not directly comparable. Emergency coordination further demands persistent storage, authentication, request-state tracking, and history, all of which the present platform supplies.
+**C. Mobile Donation Applications.** Li et al. [3] reviewed 37 mobile blood-donation app studies—44.1% focus on finding donors—and reported donor-finding latencies of roughly 145–500 ms for GPS-based prototypes; those conditions differ from ours and are not directly comparable. A survey of 982 metropolitan donors likewise found 67.7% likely to use a blood-donation mobile app [11]. Emergency coordination further demands persistent storage, authentication, request-state tracking, and history, all of which the present platform supplies.
 
 **D. Location-Aware Blood Logistics.** The Blood Hub system [4] is a real-time web platform that connects donors and receivers with location tracing. BloodLink addresses emergency coordination within one managed lifecycle that ends in a stored donation record, with explicit eligibility gates and audited matching rather than live tracing.
 
-**E. AI-Based Management and Forecasting.** An AI-based system presented at ICSSAS [5] applied a DNN-autoencoder on the MERN stack to real-time blood donor prediction and campaign optimization. The present platform concentrates on operational coordination; its demand view is a transparent moving-average heuristic, and a trained model remains future work (Section V).
+**E. AI-Based Management and Forecasting.** An AI-based system presented at ICSSAS [5] applied a DNN-autoencoder on the MERN stack to real-time blood donor prediction and campaign optimization. The present platform concentrates on operational coordination; its demand view is a transparent moving-average heuristic, and a trained model remains future work (Section V). Two recent surveys map this direction more broadly: machine-learning techniques applied to the blood-donation supply chain [12], and ANN-based prediction approaches for blood-management applications [13].
 
-**F. Mobile Donation Platforms.** Rakt Setu [6] is an integrated mobile platform for expediting blood donation and request management. BloodLink pursues a comparable goal with a PostgreSQL relational core, a stricter five-role access model, an explicit Redis-optional ephemeral layer, and a reproducible evaluation.
+**F. Mobile Donation Platforms.** Rakt Setu [6] is an integrated mobile platform for expediting blood donation and request management. Earlier blood-bank management studies had already established the centralized donor-and-stock records with search facilities that these platforms build on [14]. BloodLink pursues a comparable goal with a PostgreSQL relational core, a stricter five-role access model, an explicit Redis-optional ephemeral layer, and a reproducible evaluation.
 
 **G. Summary.** Collectively, the reviewed systems establish the value of centralized donor data, location-based search, and mobile delivery. What they largely treat separately—the request lifecycle, blood-bank and camp participation, the separation of ephemeral from durable state, and measured rather than asserted performance—is combined and evaluated in the single system described here.
 
@@ -56,7 +56,7 @@ BloodLink is a central, web-based platform in which every participant interacts 
 
 ### A. Roles and Lifecycle
 
-Five roles are supported, each with a dedicated dashboard and navigation set. **Donors** maintain a profile with blood group and stored location, control an availability toggle, receive nearby emergency requests, respond, and review their donation history and certificates. **Hospitals** create emergency requests, track them through their lifecycle, compare responding donors, and record completions. **Blood banks** manage component-wise stock with expiry classification, reservations, and movement history. **Camp organizers** create camps, manage registrations and attendance, and record collections. **Administrators** verify facilities, monitor requests and donations, moderate reported content, and inspect audit logs.
+Five roles are supported, each with a dedicated dashboard and navigation set; permissions attach to roles rather than to individual users, following the role-based access control model of Sandhu et al. [15]. **Donors** maintain a profile with blood group and stored location, control an availability toggle, receive nearby emergency requests, respond, and review their donation history and certificates. **Hospitals** create emergency requests, track them through their lifecycle, compare responding donors, and record completions. **Blood banks** manage component-wise stock with expiry classification, reservations, and movement history. **Camp organizers** create camps, manage registrations and attendance, and record collections. **Administrators** verify facilities, monitor requests and donations, moderate reported content, and inspect audit logs.
 
 The end-to-end workflow is shown in Fig. 1. A request moves through the explicit states OPEN → MATCHED → COMPLETED (or CANCELLED); each transition emits typed in-app notifications, mirrored to connected clients over WebSocket rooms.
 
@@ -262,3 +262,21 @@ The evaluation shows 990–1,664 requests/s on the process-local-cached matching
 [5] D. Vikkiramapandian, M. Ajay, R. Chowmyan, and A. Ganesh Kumar, "Real-time blood donor prediction and campaign optimization using DNN-autoencoder and MERN architecture," in Proc. Int. Conf. on Self Sustainable Artificial Intelligence Systems (ICSSAS), 2025. [Online]. Available: https://icssat.com/2025/presententation-schedule.html
 
 [6] A. Srivastava, S. Jain, P. Sharma, S. Srivastava, and T. Gangadhar, "Rakt Setu: An integrated mobile platform for expediting blood donation and request management," in Proc. 9th Int. Conf. on Inventive Computation Technologies (ICICT), Kirtipur, Nepal, 2026, pp. 786–792.
+
+[7] M. Nabil, R. Ihab, H. El Masry, S. Said, and S. Youssef, "A Web-based blood donation and Medical Monitoring System Integrating Cloud services and Mobile Application," J. Phys.: Conf. Ser., vol. 1447, no. 1, art. 012001, 2020, doi: 10.1088/1742-6596/1447/1/012001.
+
+[8] H. D. Das, R. U. Ahmed, N. Smrity, and L. Islam, "BDonor: A geo-localised blood donor management system using mobile crowdsourcing," in Proc. 2020 IEEE 9th Int. Conf. on Communication Systems and Network Technologies (CSNT), Gwalior, India, 2020, pp. 313–317, doi: 10.1109/CSNT48778.2020.9115776.
+
+[9] S. Parikh, P. Kathiria, Y. Vaghela, H. Shah, and D. Dholakiya, "A Geo-Location based Mobile Service that Dynamically Locates and Notifies the nearest Blood Donors for Blood Donation during Medical Emergencies," Int. J. Comput. Appl., vol. 88, no. 3, pp. 33–39, 2014, doi: 10.5120/15335-3669.
+
+[10] V. Kamble, G. Chaudhari, and P. Thakur, "Location Based Blood Donor Finding System," Int. J. Res. Appl. Sci. Eng. Technol. (IJRASET), vol. 12, no. 6, 2024, doi: 10.22214/ijraset.2024.63514.
+
+[11] S. Yuan, S. Chang, K. Uyeno, G. Almquist, and S. Wang, "Blood donation mobile applications: are donors ready?," Transfusion, vol. 56, no. 3, pp. 614–621, 2016, doi: 10.1111/trf.13387.
+
+[12] S. Mahadevan, S. Poornima, K. Tripathi, and M. Pushpalatha, "A survey on machine learning algorithms for the blood donation supply chain," J. Phys.: Conf. Ser., vol. 1362, no. 1, art. 012124, 2019, doi: 10.1088/1742-6596/1362/1/012124.
+
+[13] G. Bawankar, S. Raut, D. Sharnagate, K. Bhoyar, and T. Shende, "Review on development of blood management system application using machine learning techniques," IJRASET, 2024, doi: 10.22214/ijraset.2024.65428.
+
+[14] A. C. Teena, K. Sankar, and S. Kannan, "A study on blood bank management," Middle-East J. Sci. Res., vol. 19, no. 8, pp. 1123–1126, 2014, doi: 10.5829/idosi.mejsr.2014.19.8.11202.
+
+[15] R. S. Sandhu, E. J. Coyne, H. L. Feinstein, and C. E. Youman, "Role-based access control models," IEEE Computer, vol. 29, no. 2, pp. 38–47, 1996, doi: 10.1109/2.485845.
