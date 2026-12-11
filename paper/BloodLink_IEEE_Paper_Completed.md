@@ -222,6 +222,10 @@ Table III reports the load results. The root endpoint, which performs authentica
 | nearby (cache bypassed) | 10 | 70.1 | 140.10 | 207 | 225 |
 | nearby (cache bypassed) | 25 | 68.6 | 351.70 | 545 | 644 |
 
+Fig. 4 plots this paired throughput: the cache lifts the matching endpoint by an order of magnitude at every concurrency level while the bypassed variant stays flat.
+
+![Fig. 4. Nearby-donor throughput with the process-local cache enabled versus bypassed; bars show the mean of three 5 s trials and whiskers ±1 standard deviation (data of Table III).](figs/throughput.png)
+
 ### C. Query Plans and the Index Ablation
 
 Table IV summarizes EXPLAIN ANALYZE medians. At 2 km the bounding box is selective: the composite index `idx_donor_geo` returns 3,078 bitmap keys, the heap scan yields 2,508 rows after the city and exact-cutoff filter removes 570, and execution lands at 6.6–6.9 ms. Forcing the index off raises the same query to 8.3 ms—a 17% penalty paid as a full scan of 20,126 donors; a real but modest win, because the joined `users` table is scanned either way. At 20 km the planner correctly abandons the index: the box spans essentially the whole single-city dataset, so sequential scans of 20,126 donor and 20,217 user rows cost 25–29 ms and an index would add overhead without selectivity—confirmed by the ablation (25.2 vs. 26.5 ms). The index pays precisely when the radius is selective relative to the data; the synthetic single-city dataset makes wide radii non-selective by construction, a limitation of this evaluation rather than of the design. The benchmark run's own plans reproduced these figures independently (6.6 ms at 2 km, bitmap; 29.2 ms at 20 km, warm buffers, zero disk reads), so the numbers are stable across runs.
@@ -234,6 +238,10 @@ Table IV summarizes EXPLAIN ANALYZE medians. At 2 km the bounding box is selecti
 | 2 km, index off | 8.3 | Seq Scan `donors` (20,126 rows) → hash join |
 | 20 km, index on | 26.5 | Seq Scan `donors` + Seq Scan `users` |
 | 20 km, index off | 25.2 | Seq Scan `donors` + Seq Scan `users` |
+
+Fig. 5 plots these paired medians: the index wins only where the radius is selective, and the planner drops it at 20 km.
+
+![Fig. 5. Index ablation: median EXPLAIN ANALYZE execution time of the service SQL with the composite donor-search index enabled and disabled; whiskers span the minimum and maximum of the three trials (data of Table IV).](figs/index_ablation.png)
 
 ### D. The Historical ~60 ms Observation
 
