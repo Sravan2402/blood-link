@@ -259,32 +259,32 @@ The evaluation shows 990–1,664 requests/s on the process-local-cached matching
 
 ## VI. REFERENCES
 
-[1] A. M. Mostafa, A. E. Youssef, and G. Alshorbagy, "A framework for a smart social blood donation system based on mobile cloud computing," Health Informatics—An International Journal, vol. 3, no. 4, pp. 1–10, 2014. [Online]. Available: https://doi.org/10.5121/hiij.2014.3401
+[1] Mostafa, A. M., Youssef, A. E., & Alshorbagy, G. (2014). A framework for a smart social blood donation system based on mobile cloud computing. Health Informatics—An International Journal, 3(4), 1–10. [https://doi.org/10.5121/hiij.2014.3401](https://doi.org/10.5121/hiij.2014.3401)
 
-[2] K. Swetha and V. Bhavani, "Smart blood bank management based on GPS," International Journal of Food and Nutritional Sciences, vol. 8, no. 2, pp. 434–442, 2019. [Online]. Available: http://ijfans.org/index.php/Journal/article/view/769
+[2] Swetha, K., & Bhavani, V. (2019). Smart blood bank management based on GPS. International Journal of Food and Nutritional Sciences, 8(2), 434–442. [http://ijfans.org/index.php/Journal/article/view/769](http://ijfans.org/index.php/Journal/article/view/769)
 
-[3] L. Li, M. Valero, R. Keyser, A. M. Ukuku, and D. Zheng, "Mobile applications for encouraging blood donation: A systematic review and case study," Digital Health, vol. 9, 2023. [Online]. Available: https://doi.org/10.1177/20552076231203603
+[3] Li, L., Valero, M., Keyser, R., Ukuku, A. M., & Zheng, D. (2023). Mobile applications for encouraging blood donation: A systematic review and case study. Digital Health, 9. [https://doi.org/10.1177/20552076231203603](https://doi.org/10.1177/20552076231203603)
 
-[4] E. Ghimire, G. Sinha, R. Kasaudhan, and R. Barai, "Blood delivery management system using Google Map – Blood Hub," 2024. [Online]. Available: https://www.researchgate.net/publication/381917179
+[4] Ghimire, E., Sinha, G., Kasaudhan, R., & Barai, R. (2024). Blood delivery management system using Google Map – Blood Hub. [https://www.researchgate.net/publication/381917179](https://www.researchgate.net/publication/381917179)
 
-[5] D. Vikkiramapandian, M. Ajay, R. Chowmyan, and A. Ganesh Kumar, "Real-time blood donor prediction and campaign optimization using DNN-autoencoder and MERN architecture," in Proc. Int. Conf. on Self Sustainable Artificial Intelligence Systems (ICSSAS), 2025. [Online]. Available: https://icssat.com/2025/presententation-schedule.html
+[5] Vikkiramapandian, D., Ajay, R., Chowmyan, R., & Ganesh Kumar, A. (2025). Real-time blood donor prediction and campaign optimization using DNN-autoencoder and MERN architecture. In Int. Conf. on Self Sustainable Artificial Intelligence Systems (ICSSAS). [https://icssat.com/2025/presententation-schedule.html](https://icssat.com/2025/presententation-schedule.html)
 
-[6] A. Srivastava, S. Jain, P. Sharma, S. Srivastava, and T. Gangadhar, "Rakt Setu: An integrated mobile platform for expediting blood donation and request management," in Proc. 9th Int. Conf. on Inventive Computation Technologies (ICICT), Kirtipur, Nepal, 2026, pp. 786–792. [Online]. Available: https://doi.org/10.1109/ICICT68280.2026
+[6] Srivastava, A., Jain, S., Sharma, P., Srivastava, S., & Gangadhar, T. (2026). Rakt Setu: An integrated mobile platform for expediting blood donation and request management. In 9th Int. Conf. on Inventive Computation Technologies (ICICT) (pp. 786–792). IEEE. [https://doi.org/10.1109/ICICT68280.2026](https://doi.org/10.1109/ICICT68280.2026)
 
-[7] M. Nabil, R. Ihab, H. El Masry, S. Said, and S. Youssef, "A Web-based blood donation and Medical Monitoring System Integrating Cloud services and Mobile Application," J. Phys.: Conf. Ser., vol. 1447, no. 1, art. 012001, 2020. [Online]. Available: https://doi.org/10.1088/1742-6596/1447/1/012001
+[7] Nabil, M., Ihab, R., El Masry, H., Said, S., & Youssef, S. (2020). A web-based blood donation and medical monitoring system integrating cloud services and mobile application. Journal of Physics: Conference Series, 1447(1), 012001. [https://doi.org/10.1088/1742-6596/1447/1/012001](https://doi.org/10.1088/1742-6596/1447/1/012001)
 
-[8] H. D. Das, R. U. Ahmed, N. Smrity, and L. Islam, "BDonor: A geo-localised blood donor management system using mobile crowdsourcing," in Proc. 2020 IEEE 9th Int. Conf. on Communication Systems and Network Technologies (CSNT), Gwalior, India, 2020, pp. 313–317. [Online]. Available: https://doi.org/10.1109/CSNT48778.2020.9115776
+[8] Das, H. D., Ahmed, R. U., Smrity, N., & Islam, L. (2020). BDonor: A geo-localised blood donor management system using mobile crowdsourcing. In 2020 IEEE 9th Int. Conf. on Communication Systems and Network Technologies (CSNT) (pp. 313–317). IEEE. [https://doi.org/10.1109/CSNT48778.2020.9115776](https://doi.org/10.1109/CSNT48778.2020.9115776)
 
-[9] S. Parikh, P. Kathiria, Y. Vaghela, H. Shah, and D. Dholakiya, "A Geo-Location based Mobile Service that Dynamically Locates and Notifies the nearest Blood Donors for Blood Donation during Medical Emergencies," Int. J. Comput. Appl., vol. 88, no. 3, pp. 33–39, 2014. [Online]. Available: https://doi.org/10.5120/15335-3669
+[9] Parikh, S., Kathiria, P., Vaghela, Y., Shah, H., & Dholakiya, D. (2014). A geo-location based mobile service that dynamically locates and notifies the nearest blood donors for blood donation during medical emergencies. International Journal of Computer Applications, 88(3), 33–39. [https://doi.org/10.5120/15335-3669](https://doi.org/10.5120/15335-3669)
 
-[10] V. Kamble, G. Chaudhari, and P. Thakur, "Location Based Blood Donor Finding System," Int. J. Res. Appl. Sci. Eng. Technol. (IJRASET), vol. 12, no. 6, 2024. [Online]. Available: https://doi.org/10.22214/ijraset.2024.63514
+[10] Kamble, V., Chaudhari, G., & Thakur, P. (2024). Location based blood donor finding system. Int. J. Res. Appl. Sci. Eng. Technol., 12(6). [https://doi.org/10.22214/ijraset.2024.63514](https://doi.org/10.22214/ijraset.2024.63514)
 
-[11] S. Yuan, S. Chang, K. Uyeno, G. Almquist, and S. Wang, "Blood donation mobile applications: are donors ready?," Transfusion, vol. 56, no. 3, pp. 614–621, 2016. [Online]. Available: https://doi.org/10.1111/trf.13387
+[11] Yuan, S., Chang, S., Uyeno, K., Almquist, G., & Wang, S. (2016). Blood donation mobile applications: Are donors ready? Transfusion, 56(3), 614–621. [https://doi.org/10.1111/trf.13387](https://doi.org/10.1111/trf.13387)
 
-[12] S. Mahadevan, S. Poornima, K. Tripathi, and M. Pushpalatha, "A survey on machine learning algorithms for the blood donation supply chain," J. Phys.: Conf. Ser., vol. 1362, no. 1, art. 012124, 2019. [Online]. Available: https://doi.org/10.1088/1742-6596/1362/1/012124
+[12] Mahadevan, S., Poornima, S., Tripathi, K., & Pushpalatha, M. (2019). A survey on machine learning algorithms for the blood donation supply chain. Journal of Physics: Conference Series, 1362(1), 012124. [https://doi.org/10.1088/1742-6596/1362/1/012124](https://doi.org/10.1088/1742-6596/1362/1/012124)
 
-[13] G. Bawankar, S. Raut, D. Sharnagate, K. Bhoyar, and T. Shende, "Review on development of blood management system application using machine learning techniques," IJRASET, 2024. [Online]. Available: https://doi.org/10.22214/ijraset.2024.65428
+[13] Bawankar, G., Raut, S., Sharnagate, D., Bhoyar, K., & Shende, T. (2024). Review on development of blood management system application using machine learning techniques. IJRASET. [https://doi.org/10.22214/ijraset.2024.65428](https://doi.org/10.22214/ijraset.2024.65428)
 
-[14] A. C. Teena, K. Sankar, and S. Kannan, "A study on blood bank management," Middle-East J. Sci. Res., vol. 19, no. 8, pp. 1123–1126, 2014. [Online]. Available: https://doi.org/10.5829/idosi.mejsr.2014.19.8.11202
+[14] Teena, A. C., Sankar, K., & Kannan, S. (2014). A study on blood bank management. Middle-East Journal of Scientific Research, 19(8), 1123–1126. [https://doi.org/10.5829/idosi.mejsr.2014.19.8.11202](https://doi.org/10.5829/idosi.mejsr.2014.19.8.11202)
 
-[15] R. S. Sandhu, E. J. Coyne, H. L. Feinstein, and C. E. Youman, "Role-based access control models," IEEE Computer, vol. 29, no. 2, pp. 38–47, 1996. [Online]. Available: https://doi.org/10.1109/2.485845
+[15] Sandhu, R. S., Coyne, E. J., Feinstein, H. L., & Youman, C. E. (1996). Role-based access control models. IEEE Computer, 29(2), 38–47. [https://doi.org/10.1109/2.485845](https://doi.org/10.1109/2.485845)
