@@ -7,6 +7,29 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.section import WD_SECTION
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+
+
+def add_hyperlink(par, url, text):
+    """Append a clickable external hyperlink run to a paragraph."""
+    r_id = par.part.relate_to(url, RT.HYPERLINK, is_external=True)
+    hl = OxmlElement("w:hyperlink")
+    hl.set(qn("r:id"), r_id)
+    run = OxmlElement("w:r")
+    rPr = OxmlElement("w:rPr")
+    color = OxmlElement("w:color")
+    color.set(qn("w:val"), "0563C1")
+    rPr.append(color)
+    u = OxmlElement("w:u")
+    u.set(qn("w:val"), "single")
+    rPr.append(u)
+    run.append(rPr)
+    t = OxmlElement("w:t")
+    t.text = text
+    t.set(qn("xml:space"), "preserve")
+    run.append(t)
+    hl.append(run)
+    par._p.append(hl)
 
 SRC = "/home/user/blood-link/paper/BloodLink_IEEE_Paper_Completed.md"
 OUT = "/home/user/blood-link/paper/BloodLink_IEEE_Paper_Completed.docx"
@@ -35,12 +58,15 @@ def set_columns(section, num):
     cols.set(qn("w:space"), "240")
 
 def add_runs(par, text, base_bold=False, base_italic=False):
-    """Handle **bold** and `code` inline markers."""
-    parts = re.split(r"(\*\*.+?\*\*|`[^`]+`)", text)
+    """Handle **bold**, `code`, and [text](url) inline markers."""
+    parts = re.split(r"(\*\*.+?\*\*|`[^`]+`|\[[^\]\s]+\]\(https?://[^)\s]+\))", text)
     for part in parts:
         if not part:
             continue
-        if part.startswith("**") and part.endswith("**"):
+        m = re.fullmatch(r"\[([^\]\s]+)\]\((https?://[^)\s]+)\)", part)
+        if m:
+            add_hyperlink(par, m.group(2), m.group(1))
+        elif part.startswith("**") and part.endswith("**"):
             r = par.add_run(part[2:-2])
             r.bold = True
         elif part.startswith("`") and part.endswith("`") and len(part) > 2:
