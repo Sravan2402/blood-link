@@ -259,7 +259,7 @@ The evaluation shows 990–1,664 requests/s on the process-local-cached matching
 
 ## VI. REFERENCES
 
-[1] Mostafa, A. M., Youssef, A. E., & Alshorbagy, G. (2014). A framework for a smart social blood donation system based on mobile cloud computing. Health Informatics—An International Journal, 3(4), 1–10. [https://doi.org/10.5121/hiij.2014.3401](https://doi.org/10.5121/hiij.2014.3401)
+[1] Mostafa, A. M., Youssef, A. E., & Alshorbagy, G. (2014). A framework for a smart social blood donation system based on mobile cloud computing. Health Informatics—An International Journal, 3(4), 1–10. [https://airccse.org/journal/hiij/Current2014.html](https://airccse.org/journal/hiij/Current2014.html)
 
 [2] Swetha, K., & Bhavani, V. (2019). Smart blood bank management based on GPS. International Journal of Food and Nutritional Sciences, 8(2), 434–442. [http://ijfans.org/index.php/Journal/article/view/769](http://ijfans.org/index.php/Journal/article/view/769)
 
@@ -275,16 +275,16 @@ The evaluation shows 990–1,664 requests/s on the process-local-cached matching
 
 [8] Das, H. D., Ahmed, R. U., Smrity, N., & Islam, L. (2020). BDonor: A geo-localised blood donor management system using mobile crowdsourcing. In 2020 IEEE 9th Int. Conf. on Communication Systems and Network Technologies (CSNT) (pp. 313–317). IEEE. [https://doi.org/10.1109/CSNT48778.2020.9115776](https://doi.org/10.1109/CSNT48778.2020.9115776)
 
-[9] Parikh, S., Kathiria, P., Vaghela, Y., Shah, H., & Dholakiya, D. (2014). A geo-location based mobile service that dynamically locates and notifies the nearest blood donors for blood donation during medical emergencies. International Journal of Computer Applications, 88(3), 33–39. [https://doi.org/10.5120/15335-3669](https://doi.org/10.5120/15335-3669)
+[9] Parikh, S., Kathiria, P., Vaghela, Y., Shah, H., & Dholakiya, D. (2014). A geo-location based mobile service that dynamically locates and notifies the nearest blood donors for blood donation during medical emergencies. International Journal of Computer Applications, 88(3), 33–39. [https://www.ijcaonline.org/archives/volume88/number3/15335-3669/](https://www.ijcaonline.org/archives/volume88/number3/15335-3669/)
 
-[10] Kamble, V., Chaudhari, G., & Thakur, P. (2024). Location based blood donor finding system. Int. J. Res. Appl. Sci. Eng. Technol., 12(6). [https://doi.org/10.22214/ijraset.2024.63514](https://doi.org/10.22214/ijraset.2024.63514)
+[10] Kamble, V., Chaudhari, G., & Thakur, P. (2024). Location based blood donor finding system. Int. J. Res. Appl. Sci. Eng. Technol., 12(6). [https://www.ijraset.com/best-journal/location-based-blood-donor-finding-system](https://www.ijraset.com/best-journal/location-based-blood-donor-finding-system)
 
 [11] Yuan, S., Chang, S., Uyeno, K., Almquist, G., & Wang, S. (2016). Blood donation mobile applications: Are donors ready? Transfusion, 56(3), 614–621. [https://doi.org/10.1111/trf.13387](https://doi.org/10.1111/trf.13387)
 
 [12] Mahadevan, S., Poornima, S., Tripathi, K., & Pushpalatha, M. (2019). A survey on machine learning algorithms for the blood donation supply chain. Journal of Physics: Conference Series, 1362(1), 012124. [https://doi.org/10.1088/1742-6596/1362/1/012124](https://doi.org/10.1088/1742-6596/1362/1/012124)
 
-[13] Bawankar, G., Raut, S., Sharnagate, D., Bhoyar, K., & Shende, T. (2024). Review on development of blood management system application using machine learning techniques. IJRASET. [https://doi.org/10.22214/ijraset.2024.65428](https://doi.org/10.22214/ijraset.2024.65428)
+[13] Bawankar, G., Raut, S., Sharnagate, D., Bhoyar, K., & Shende, T. (2024). Review on development of blood management system application using machine learning techniques. IJRASET. [https://www.ijraset.com/research-paper/development-of-blood-management-system-application](https://www.ijraset.com/research-paper/development-of-blood-management-system-application)
 
-[14] Teena, A. C., Sankar, K., & Kannan, S. (2014). A study on blood bank management. Middle-East Journal of Scientific Research, 19(8), 1123–1126. [https://doi.org/10.5829/idosi.mejsr.2014.19.8.11202](https://doi.org/10.5829/idosi.mejsr.2014.19.8.11202)
+[14] Teena, A. C., Sankar, K., & Kannan, S. (2014). A study on blood bank management. Middle-East Journal of Scientific Research, 19(8), 1123–1126. [https://www.idosi.org/mejsr/mejsr19%288%2914/21.pdf](https://www.idosi.org/mejsr/mejsr19%288%2914/21.pdf)
 
 [15] Sandhu, R. S., Coyne, E. J., Feinstein, H. L., & Youman, C. E. (1996). Role-based access control models. IEEE Computer, 29(2), 38–47. [https://doi.org/10.1109/2.485845](https://doi.org/10.1109/2.485845)
