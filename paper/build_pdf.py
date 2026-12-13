@@ -71,8 +71,9 @@ def inline(t):
     t = esc(t)
     t = re.sub(r"`([^`]+)`", r'<font face="Courier">\1</font>', t)
     t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
-    # markdown links: [text](url) -> clickable anchor (reportlab supports <a>)
-    t = re.sub(r"\[([^\]\s]+)\]\((https?://[^)\s]+)\)",
+    # markdown links: [text](url) -> clickable anchor (reportlab supports <a>);
+    # the URL may contain one level of balanced parentheses (e.g. IDOSI issue pages)
+    t = re.sub(r"\[([^\]\s]+)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)\)",
                r'<a href="\2">\1</a>', t)
     return t
 

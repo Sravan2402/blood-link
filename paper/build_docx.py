@@ -59,11 +59,11 @@ def set_columns(section, num):
 
 def add_runs(par, text, base_bold=False, base_italic=False):
     """Handle **bold**, `code`, and [text](url) inline markers."""
-    parts = re.split(r"(\*\*.+?\*\*|`[^`]+`|\[[^\]\s]+\]\(https?://[^)\s]+\))", text)
+    parts = re.split(r"(\*\*.+?\*\*|`[^`]+`|\[[^\]\s]+\]\(https?://(?:[^()\s]|\([^()\s]*\))+\))", text)
     for part in parts:
         if not part:
             continue
-        m = re.fullmatch(r"\[([^\]\s]+)\]\((https?://[^)\s]+)\)", part)
+        m = re.fullmatch(r"\[([^\]\s]+)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)\)", part)
         if m:
             add_hyperlink(par, m.group(2), m.group(1))
         elif part.startswith("**") and part.endswith("**"):
