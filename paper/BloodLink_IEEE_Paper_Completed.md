@@ -285,6 +285,6 @@ The evaluation shows 990–1,664 requests/s on the process-local-cached matching
 
 [13] Bawankar, G., Raut, S., Sharnagate, D., Bhoyar, K., & Shende, T. (2024). Review on development of blood management system application using machine learning techniques. IJRASET. [https://www.ijraset.com/research-paper/development-of-blood-management-system-application](https://www.ijraset.com/research-paper/development-of-blood-management-system-application)
 
-[14] Teena, A. C., Sankar, K., & Kannan, S. (2014). A study on blood bank management. Middle-East Journal of Scientific Research, 19(8), 1123–1126. [https://www.idosi.org/mejsr/mejsr19%288%2914.htm](https://www.idosi.org/mejsr/mejsr19%288%2914.htm)
+[14] Teena, A. C., Sankar, K., & Kannan, S. (2014). A study on blood bank management. Middle-East Journal of Scientific Research, 19(8), 1123–1126. [https://www.idosi.org/mejsr/mejsr19(8)14.htm](https://www.idosi.org/mejsr/mejsr19(8)14.htm)
 
 [15] Sandhu, R. S., Coyne, E. J., Feinstein, H. L., & Youman, C. E. (1996). Role-based access control models. IEEE Computer, 29(2), 38–47. [https://doi.org/10.1109/2.485845](https://doi.org/10.1109/2.485845)
