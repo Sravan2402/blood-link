@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { Button, Field } from "./ui";
 
 /* =========================================================
@@ -461,47 +463,86 @@ export function PasswordField({ label, value, onChange, ...rest }) {
 }
 
 /* =========================================================
-   Interactive map (stylized, no external key required)
+   Interactive map — real tiles (Leaflet + CARTO/OSM, no API key)
    ========================================================= */
 export function MapView({ markers = [], center, title = "Map" }) {
-  // markers: [{ id, lat, lng, label, sub }] — positioned proportionally.
-  const points = useMemo(
-    () =>
-      markers.map((m) => {
-        const x = 12 + ((m.lng + 180) / 360) * 76;
-        const y = 12 + ((90 - m.lat) / 180) * 76;
-        return { ...m, x, y };
-      }),
-    [markers],
-  );
+  // markers: [{ id, lat, lng, label }] with real coordinates.
+  const elRef = useRef(null);
+  const mapRef = useRef(null);
+  const layerRef = useRef(null);
+
+  useEffect(() => {
+    if (!elRef.current) return undefined;
+    const map = L.map(elRef.current, { scrollWheelZoom: false });
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png", {
+      subdomains: "abcd",
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+    }).addTo(map);
+    map.setView([17.4, 78.4], 12);
+    layerRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    const timer = setTimeout(() => map.invalidateSize(), 120);
+    return () => {
+      clearTimeout(timer);
+      map.remove();
+      mapRef.current = null;
+      layerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = layerRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    const pts = [];
+    markers.forEach((m) => {
+      if (typeof m.lat !== "number" || typeof m.lng !== "number") return;
+      pts.push([m.lat, m.lng]);
+      L.marker([m.lat, m.lng], {
+        icon: L.divIcon({
+          className: "",
+          html: '<div style="width:16px;height:16px;background:#c62828;border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 3px rgba(0,0,0,.45)"></div>',
+          iconSize: [16, 16],
+          iconAnchor: [8, 16],
+        }),
+        title: m.label || "",
+      })
+        .bindTooltip(m.label || "", { direction: "top", offset: [0, -14] })
+        .addTo(layer);
+    });
+    const view =
+      center && typeof center.lat === "number" && typeof center.lng === "number"
+        ? [center.lat, center.lng]
+        : null;
+    if (view) {
+      L.marker(view, {
+        icon: L.divIcon({
+          className: "",
+          html: '<div style="width:14px;height:14px;background:#1565c0;border:3px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.5)"></div>',
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+        }),
+        title: title || "Center",
+      }).addTo(layer);
+    }
+    if (view && pts.length) {
+      map.fitBounds(L.latLngBounds([...pts, view]), { padding: [36, 36] });
+    } else if (pts.length) {
+      map.fitBounds(L.latLngBounds(pts), { padding: [36, 36] });
+    } else if (view) {
+      map.setView(view, 13);
+    }
+  }, [markers, center, title]);
+
   return (
     <div className="map">
-      <div className="map__grid" aria-label={title}>
-        <div className="map__road map__road--h" style={{ top: "38%" }} />
-        <div className="map__road map__road--h" style={{ top: "72%" }} />
-        <div className="map__road map__road--v" style={{ left: "32%" }} />
-        <div className="map__road map__road--v" style={{ left: "68%" }} />
-        <div className="map__water" />
-        {center && (
-          <div className="map__center" style={{ left: `${50}%`, top: `${50}%` }}>
-            📍
-          </div>
-        )}
-        {points.map((m) => (
-          <button
-            key={m.id}
-            className="map__marker"
-            style={{ left: `${m.x}%`, top: `${m.y}%` }}
-            title={m.label}
-          >
-            🩸
-            <span className="map__marker-label">{m.label}</span>
-          </button>
-        ))}
-      </div>
+      <div className="map__grid" ref={elRef} aria-label={title} />
     </div>
   );
 }
+
 
 /* =========================================================
    Skeleton page wrapper
