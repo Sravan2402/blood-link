@@ -1225,7 +1225,6 @@ const donationHistory = async (req, res) => {
           dh.blood_group,
           dh.units_donated,
           dh.donated_at,
-          dh.remarks,
           br.patient_name,
           br.city,
           br.hospital_address
@@ -1287,7 +1286,6 @@ const hospitalDonationHistory = async (req, res) => {
           dh.blood_group,
           dh.units_donated,
           dh.donated_at,
-          dh.remarks,
           br.patient_name,
           br.patient_age,
           br.patient_gender,
