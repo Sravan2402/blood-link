@@ -2,6 +2,9 @@
    BloodLink — Mobile UI Kit
    Reusable components matching the prototype spec exactly.
    ========================================================= */
+import { useEffect, useRef } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import "./mobile.css";
 
 /* ---------- AppBar ---------- */
@@ -142,23 +145,105 @@ export function Stepper({ steps, current }) {
   );
 }
 
-/* ---------- MapView (CSS placeholder) ---------- */
+/* ---------- MapView (real map: Leaflet + CARTO/OSM tiles) ---------- */
+const MAP_CENTER = { lat: 17.4, lng: 78.45 };
+const DEMO_BOX = { latTop: 17.55, latBottom: 17.25, lngLeft: 78.3, lngRight: 78.6 };
+const PIN_COLORS = { red: "#c62828", ink: "#18365e", green: "#2e7d32", purple: "#6a1b9a" };
+
+function pinToLatLng(pin) {
+  if (typeof pin.lat === "number" && typeof pin.lng === "number") {
+    return { lat: pin.lat, lng: pin.lng };
+  }
+  // demo pins are x/y percentages — map them onto the demo city bounding box
+  const x = Number.parseFloat(pin.x) || 50;
+  const y = Number.parseFloat(pin.y) || 50;
+  return {
+    lat: DEMO_BOX.latTop - (y / 100) * (DEMO_BOX.latTop - DEMO_BOX.latBottom),
+    lng: DEMO_BOX.lngLeft + (x / 100) * (DEMO_BOX.lngRight - DEMO_BOX.lngLeft),
+  };
+}
+
 export function MapView({ pins, radius, height, fullWidth }) {
   const cls = ["m-map"];
   if (fullWidth) cls.push("m-map--full");
   if (height) cls.push(`m-map--h${height}`);
+  const elRef = useRef(null);
+  const mapRef = useRef(null);
+  const layerRef = useRef(null);
+  const circleRef = useRef(null);
+
+  useEffect(() => {
+    if (!elRef.current) return undefined;
+    const map = L.map(elRef.current, {
+      scrollWheelZoom: false,
+      zoomControl: !height || height >= 300,
+    });
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png", {
+      subdomains: "abcd",
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+    }).addTo(map);
+    map.setView([MAP_CENTER.lat, MAP_CENTER.lng], 13);
+    layerRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    const timer = setTimeout(() => map.invalidateSize(), 120);
+    return () => {
+      clearTimeout(timer);
+      map.remove();
+      mapRef.current = null;
+      layerRef.current = null;
+      circleRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = layerRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    if (circleRef.current) {
+      map.removeLayer(circleRef.current);
+      circleRef.current = null;
+    }
+    const pts = (pins || []).map((pin) => pinToLatLng(pin));
+    pts.forEach((p, i) => {
+      const color = PIN_COLORS[pins[i].color] || PIN_COLORS.red;
+      L.marker([p.lat, p.lng], {
+        icon: L.divIcon({
+          className: "",
+          html: `<div style="width:14px;height:14px;background:${color};border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 3px rgba(0,0,0,.45)"></div>`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 14],
+        }),
+      }).addTo(layer);
+    });
+    if (pts.length) {
+      map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 14 });
+    } else {
+      map.setView([MAP_CENTER.lat, MAP_CENTER.lng], 13);
+    }
+    if (radius) {
+      // search ring around the view centre, sized to cover the pins
+      const c = map.getCenter();
+      let maxM = 1500;
+      pts.forEach((p) => {
+        maxM = Math.max(maxM, map.distance(c, L.latLng(p.lat, p.lng)) * 1.3);
+      });
+      circleRef.current = L.circle([c.lat, c.lng], {
+        radius: maxM,
+        color: "#18365e",
+        weight: 1.5,
+        dashArray: "6 5",
+        fillColor: "#18365e",
+        fillOpacity: 0.05,
+      }).addTo(map);
+    }
+  }, [pins, radius]);
+
   return (
     <div className={cls.join(" ")} style={height ? { height } : undefined}>
-      <div className="m-map__road-v" />
-      <div className="m-map__road-h" />
-      {radius && <div className="m-map__ring" />}
-      {pins?.map((pin, i) => (
-        <span
-          key={i}
-          className={`m-map__pin m-map__pin--${pin.color || "red"}`}
-          style={{ left: pin.x, top: pin.y }}
-        />
-      ))}
+      <div ref={elRef} style={{ height: "100%", width: "100%" }} aria-label="Map" />
     </div>
   );
 }
