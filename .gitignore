@@ -11,3 +11,6 @@ client/dist/
 # OS / editor noise
 .DS_Store
 Thumbs.db
+
+# Downloaded reference PDFs — local research material, never committed
+paper/reference/
