@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { compatibleGroups } = require("./bloodCompatibility");
 
 const findNearbyDonors = async (requestId, radiusKm, limit = 100) => {
   const requestResult = await pool.query(
@@ -62,7 +63,7 @@ const findNearbyDonors = async (requestId, radiusKm, limit = 100) => {
         JOIN users u
           ON d.user_id = u.user_id
 
-        WHERE d.blood_group = $3
+        WHERE d.blood_group = ANY($3::text[])
           AND d.city = $4
           AND d.available_for_requests = true
           AND d.eligibility_status = true
@@ -85,15 +86,16 @@ const findNearbyDonors = async (requestId, radiusKm, limit = 100) => {
      ) AS nearby
 
      WHERE distance_km <= $5
-     ORDER BY distance_km ASC
+     ORDER BY (blood_group = $7) DESC, distance_km ASC
      LIMIT $6`,
     [
       request.latitude,
       request.longitude,
-      request.blood_group,
+      compatibleGroups(request.blood_group),
       request.city,
       radiusKm,
       limit,
+      request.blood_group,
     ],
   );
 

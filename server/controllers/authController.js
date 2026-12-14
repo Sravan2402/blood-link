@@ -227,25 +227,9 @@ const login = async (req, res) => {
       });
     }
 
-    // OTP gate: NEW accounts (verification_started_at set) must verify both
-    // contacts before logging in. Legacy accounts pass untouched.
-    const needsVerification =
-      user.verification_started_at != null &&
-      !(user.email_verified && user.phone_verified);
-
-    if (needsVerification) {
-      return res.status(403).json({
-        success: false,
-        message: "Verify your email and mobile number to continue.",
-        code: "VERIFICATION_REQUIRED",
-        verification: {
-          email_verified: user.email_verified,
-          phone_verified: user.phone_verified,
-        },
-        email: user.email,
-        role: user.role,
-      });
-    }
+    // Verification is requested only when the account is created:
+    // registration sends the email + phone OTPs and the client routes
+    // the user to the OTP screen. Login never re-verifies either contact.
 
     // Generate JWT token
     const token = jwt.sign(
