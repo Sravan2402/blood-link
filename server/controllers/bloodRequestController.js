@@ -6,6 +6,29 @@ const {
 } = require("../services/outboundService");
 const { findNearbyDonors } = require("../services/donorMatchingService");
 const { cached, invalidatePrefix } = require("../services/cacheService");
+const { compatibleGroups, byDonorPriority } = require("../services/bloodCompatibility");
+
+// ---- automatic stale-request expiry -------------------------------
+// OPEN requests whose deadline has passed - or, when no deadline was set,
+// older than 7 days - are closed as CANCELLED whenever requests are read
+// or responded to. Returning nothing but the new status keeps every
+// response shape unchanged.
+async function expireStaleRequests() {
+  const result = await pool.query(
+    `UPDATE blood_requests
+        SET status = 'CANCELLED', updated_at = NOW()
+      WHERE status = 'OPEN'
+        AND (
+          (required_before IS NOT NULL AND required_before < NOW())
+          OR (required_before IS NULL
+              AND created_at < NOW() - INTERVAL '7 days')
+        )
+      RETURNING request_id`,
+  );
+  if (result.rowCount > 0) invalidatePrefix("open:");
+  return result.rowCount;
+}
+
 const createBloodRequest = async (req, res) => {
   try {
     const {
@@ -261,7 +284,7 @@ const findAndMatchDonors = async (requestId) => {
             JOIN users u
               ON d.user_id = u.user_id
 
-            WHERE d.blood_group = $3
+            WHERE d.blood_group = ANY($3::text[])
               AND d.available_for_requests = true
               AND d.eligibility_status = true
               AND d.latitude IS NOT NULL
@@ -269,7 +292,7 @@ const findAndMatchDonors = async (requestId) => {
          ) AS nearby
 
          WHERE distance_km <= $4`,
-        [request.latitude, request.longitude, request.blood_group, radiusKm],
+        [request.latitude, request.longitude, compatibleGroups(request.blood_group), radiusKm],
       );
 
       if (donorsResult.rowCount > 0) {
@@ -281,7 +304,7 @@ const findAndMatchDonors = async (requestId) => {
             (donor.alcohol_consumed_recently ? -20 : 20),
         }));
 
-        donorsWithPriority.sort((a, b) => b.priority_score - a.priority_score);
+        donorsWithPriority.sort(byDonorPriority(request.blood_group));
 
         await createDonorMatches(requestId, donorsWithPriority, radiusKm);
 
@@ -308,6 +331,7 @@ const findAndMatchDonors = async (requestId) => {
 };
 const getMyBloodRequests = async (req, res) => {
   try {
+    await expireStaleRequests();
     const userId = req.user.user_id;
     const role = req.user.role;
 
@@ -372,6 +396,7 @@ const getMyBloodRequests = async (req, res) => {
 };
 const getOpenBloodRequests = async (req, res) => {
   try {
+    await expireStaleRequests();
     const role = req.user.role;
     if (role !== "DONOR") {
       return res.status(403).json({
@@ -427,6 +452,7 @@ const getOpenBloodRequests = async (req, res) => {
 const getAllBloodRequests = async (req, res) => {};
 const getBloodRequestById = async (req, res) => {
   try {
+    await expireStaleRequests();
     const { id } = req.params;
     const result = await pool.query(
       `select * from blood_requests where request_id = $1`,
@@ -453,6 +479,7 @@ const getBloodRequestById = async (req, res) => {
 };
 const respondToBloodRequest = async (req, res) => {
   try {
+    await expireStaleRequests();
     const { requestId } = req.params;
     const { response_message } = req.body;
 
@@ -1292,6 +1319,7 @@ const hospitalDonationHistory = async (req, res) => {
 };
 const nearbyDonors = async (req, res) => {
   try {
+    await expireStaleRequests();
     const { radius } = req.query;
     const { requestId } = req.params;
 
@@ -1341,6 +1369,7 @@ const nearbyDonors = async (req, res) => {
 };
 const findDonorsProgressively = async (req, res) => {
   try {
+    await expireStaleRequests();
     const { requestId } = req.params;
 
     const radiusLevels = [2, 5, 10, 15, 20];
@@ -1416,7 +1445,7 @@ const findDonorsProgressively = async (req, res) => {
             JOIN users u
               ON d.user_id = u.user_id
 
-            WHERE d.blood_group = $3
+            WHERE d.blood_group = ANY($3::text[])
               AND d.available_for_requests = true
               AND d.eligibility_status = true
               AND d.latitude IS NOT NULL
@@ -1426,6 +1455,7 @@ const findDonorsProgressively = async (req, res) => {
          WHERE distance_km <= $4
 
          ORDER BY
+           (blood_group = $5) DESC,
            (
              100
              - (distance_km * 5)
@@ -1437,7 +1467,13 @@ const findDonorsProgressively = async (req, res) => {
            ) DESC,
            distance_km ASC
          LIMIT 100`,
-        [request.latitude, request.longitude, request.blood_group, radiusKm],
+        [
+          request.latitude,
+          request.longitude,
+          compatibleGroups(request.blood_group),
+          radiusKm,
+          request.blood_group,
+        ],
       );
 
       // If donors found, stop searching
@@ -1450,7 +1486,7 @@ const findDonorsProgressively = async (req, res) => {
             (donor.alcohol_consumed_recently ? -20 : 20),
         }));
 
-        donorsWithPriority.sort((a, b) => b.priority_score - a.priority_score);
+        donorsWithPriority.sort(byDonorPriority(request.blood_group));
 
         await createDonorMatches(requestId, donorsWithPriority, radiusKm);
 
