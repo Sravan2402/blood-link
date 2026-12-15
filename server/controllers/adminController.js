@@ -1,6 +1,7 @@
 const pool = require("../config/db");
 const { audit } = require("../services/auditService");
 const redis = require("../services/redisService");
+const { invalidatePrefix } = require("../services/cacheService");
 
 /* ---------------- user governance ---------------- */
 
@@ -237,9 +238,65 @@ const listAuditLogs = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
+// Camp approval: a new camp sits in PENDING until an admin approves it
+// (PENDING -> SCHEDULED, opens donor registration) or rejects it
+// (PENDING -> CANCELLED).
+const verifyCamp = async (req, res, next) => {
+  try {
+    const { campId } = req.params;
+    const { status, review_note } = req.body;
+    if (!["APPROVED", "REJECTED"].includes(status)) {
+      return res.status(400).json({ success: false, message: "status (APPROVED|REJECTED) is required" });
+    }
+    const camp = await pool.query(
+      "SELECT camp_id, organizer_id, title, status FROM camps WHERE camp_id = $1",
+      [Number(campId)],
+    );
+    if (camp.rowCount === 0) {
+      return res.status(404).json({ success: false, message: "Camp not found" });
+    }
+    if (camp.rows[0].status !== "PENDING") {
+      return res.status(400).json({
+        success: false,
+        message: `Only pending camps can be reviewed (camp is ${camp.rows[0].status.toLowerCase()})`,
+      });
+    }
+    const newStatus = status === "APPROVED" ? "SCHEDULED" : "CANCELLED";
+    const updated = await pool.query(
+      "UPDATE camps SET status = $1, updated_at = NOW() WHERE camp_id = $2 RETURNING *",
+      [newStatus, Number(campId)],
+    );
+
+    // tell the organizer the outcome
+    const owner = await pool.query(
+      "SELECT user_id FROM camp_organizers WHERE organizer_id = $1",
+      [camp.rows[0].organizer_id],
+    );
+    if (owner.rowCount > 0) {
+      pool.query(
+        `INSERT INTO notifications (user_id, title, message, type)
+         VALUES ($1, $2, $3, 'GENERAL')`,
+        [owner.rows[0].user_id,
+         status === "APPROVED" ? "Camp approved" : "Camp not approved",
+         status === "APPROVED"
+           ? `Your camp "${camp.rows[0].title}" is live and open for donor registration.`
+           : `Your camp "${camp.rows[0].title}" was not approved. Contact support for details.`],
+      ).catch(() => {});
+    }
+
+    await audit({
+      actorId: req.user.user_id, actorRole: req.user.role,
+      action: `CAMP_${status}`, entityType: "CAMP", entityId: Number(campId),
+      metadata: review_note ? { review_note } : undefined, ip: req.ip,
+    });
+    invalidatePrefix("camps:"); // browse lists must reflect the decision
+    res.status(200).json({ success: true, message: `Camp ${status.toLowerCase()}`, data: updated.rows[0] });
+  } catch (err) { next(err); }
+};
+
 module.exports = {
   listUsers, setUserStatus,
-  listFacilities, verifyFacility,
+  listFacilities, verifyFacility, verifyCamp,
   fileReport, listReports, updateReport,
   listAuditLogs,
 };
