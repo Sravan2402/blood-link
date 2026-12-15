@@ -366,6 +366,8 @@ async function main() {
   });
   check("organizer creates camp", camp.status === 201);
   const campId = camp.json?.data?.camp_id;
+  // approval flow: admin moves the new PENDING camp to SCHEDULED
+  await req("PATCH", `/api/admin/camps/${campId}/verify`, { token: admin.token, body: { status: "APPROVED" } });
 
   const regCamp = await req("POST", `/api/camps/${campId}/register`, { token: donor.token, body: {} });
   check("donor registers for camp", regCamp.status === 201);

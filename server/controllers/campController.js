@@ -24,7 +24,7 @@ const listCamps = async (req, res, next) => {
        JOIN camp_organizers o ON o.organizer_id = c.organizer_id
        JOIN users u ON u.user_id = o.user_id
        WHERE ($1::varchar IS NULL OR c.city ILIKE '%' || $1 || '%')
-         AND ($2::varchar IS NULL OR c.status = $2)
+         AND (($2::varchar IS NULL AND c.status <> 'PENDING') OR c.status = $2)
          AND ($3::boolean IS NULL OR ($3 AND c.start_at > NOW()) OR (NOT $3))
        ORDER BY c.start_at ASC LIMIT 100`,
         [city || null, status || null, upcoming === "true" ? true : upcoming === "false" ? false : null],
@@ -45,15 +45,15 @@ const createCamp = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "end_at must be after start_at" });
     }
     const created = await pool.query(
-      `INSERT INTO camps (organizer_id, title, description, venue, city, state, latitude, longitude, start_at, end_at, capacity)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      `INSERT INTO camps (organizer_id, title, description, venue, city, state, latitude, longitude, start_at, end_at, capacity, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'PENDING') RETURNING *`,
       [organizerId, title, description || null, venue, city, state || null,
        latitude != null ? Number(latitude) : null, longitude != null ? Number(longitude) : null,
        start_at, end_at, Number(capacity)],
     );
     await audit({ actorId: req.user.user_id, actorRole: req.user.role, action: "CAMP_CREATED", entityType: "CAMP", entityId: created.rows[0].camp_id, ip: req.ip });
     invalidatePrefix("camps:"); // new camp appears in browse lists
-    res.status(201).json({ success: true, message: "Camp created", data: created.rows[0] });
+    res.status(201).json({ success: true, message: "Camp created — pending admin approval", data: created.rows[0] });
   } catch (err) { next(err); }
 };
 
@@ -68,7 +68,7 @@ const updateCamp = async (req, res, next) => {
     );
     if (camp.rowCount === 0) { return res.status(404).json({ success: false, message: "Camp not found" }); }
 
-    const transitions = { SCHEDULED: ["ONGOING", "CANCELLED"], ONGOING: ["COMPLETED", "CANCELLED"], COMPLETED: [], CANCELLED: [] };
+    const transitions = { PENDING: ["CANCELLED"], SCHEDULED: ["ONGOING", "CANCELLED"], ONGOING: ["COMPLETED", "CANCELLED"], COMPLETED: [], CANCELLED: [] };
     if (status && !transitions[camp.rows[0].status]?.includes(status)) {
       return res.status(400).json({
         success: false,
