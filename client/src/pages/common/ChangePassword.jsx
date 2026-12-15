@@ -1,19 +1,17 @@
 import { useState } from "react";
+import api from "../../services/api";
+import { useAuth } from "../../contexts/AuthContext";
 import { useToast } from "../../contexts/ToastContext";
 import { navigate } from "../../router/useRoute";
-import {
-  Alert,
-  Button,
-  Card,
-  DemoNotice,
-  SectionHeader,
-} from "../../components/ui";
+import { Alert, Button, Card, SectionHeader } from "../../components/ui";
 import { PasswordField } from "../../components/kit";
 
 // Change Password — dedicated page (also available inside Settings).
-// Backend note: PATCH /api/auth/password is not implemented yet.
+// PATCH /api/auth/password verifies the current password, stores the new
+// one, and revokes every existing session for this user server-side.
 export default function ChangePassword() {
   const { notify } = useToast();
+  const { logout } = useAuth();
   const [form, setForm] = useState({ current: "", next: "", confirm: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -37,12 +35,19 @@ export default function ChangePassword() {
     setError("");
     setSaving(true);
     try {
-      await new Promise((r) => setTimeout(r, 400));
-      notify(
-        "Password change requires the backend endpoint (PATCH /api/auth/password) — request reported.",
-        "info",
-      );
+      await api.patch("/auth/password", {
+        current_password: form.current,
+        new_password: form.next,
+      });
+      notify("Password updated. Please sign in with your new password.", "success");
       setForm({ current: "", next: "", confirm: "" });
+      logout();
+      navigate("/login");
+    } catch (err) {
+      setError(
+        err?.response?.data?.message ||
+          "Could not update the password. Check your current password and try again.",
+      );
     } finally {
       setSaving(false);
     }
@@ -82,13 +87,9 @@ export default function ChangePassword() {
             <Button type="submit" disabled={saving}>
               {saving ? "Updating…" : "Update password"}
             </Button>
-            <span className="muted-note">Sessions stay signed in until the JWT expires (4 h).</span>
+            <span className="muted-note">All sessions are signed out when the password changes.</span>
           </div>
         </form>
-        <DemoNotice endpoint="PATCH /api/auth/password">
-          The backend does not expose a password-change endpoint yet — validation runs
-          here and the request is reported.
-        </DemoNotice>
       </Card>
     </div>
   );

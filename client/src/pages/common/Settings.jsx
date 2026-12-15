@@ -118,7 +118,7 @@ export default function Settings() {
     }
   };
 
-  const changePassword = (e) => {
+  const changePassword = async (e) => {
     e.preventDefault();
     if (!pwForm.current || !pwForm.next) {
       setPwError("Enter your current and new password.");
@@ -133,12 +133,21 @@ export default function Settings() {
       return;
     }
     setPwError("");
-    // The backend does not expose a password-change endpoint yet.
-    notify(
-      "Password change requires a backend endpoint (PATCH /api/auth/password). Request sent to the team.",
-      "info",
-    );
-    setPwForm({ current: "", next: "", confirm: "" });
+    try {
+      await api.patch("/auth/password", {
+        current_password: pwForm.current,
+        new_password: pwForm.next,
+      });
+      notify("Password updated. Please sign in with your new password.", "success");
+      setPwForm({ current: "", next: "", confirm: "" });
+      logout();
+      navigate("/login");
+    } catch (err) {
+      setPwError(
+        err?.response?.data?.message ||
+          "Could not update the password. Check your current password and try again.",
+      );
+    }
   };
 
   const deleteAccount = async () => {
@@ -309,9 +318,6 @@ export default function Settings() {
               <Button type="submit" variant="secondary">Update password</Button>
             </div>
           </form>
-          <DemoNotice endpoint="PATCH /api/auth/password">
-            The backend does not expose a password-change endpoint yet.
-          </DemoNotice>
         </Card>
 
         {/* Danger zone */}
