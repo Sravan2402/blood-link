@@ -7,6 +7,7 @@
     "dev": "nodemon index.js",
     "migrate": "node db/migrate.js",
     "db:fix": "node scripts/fix-priority-column.js",
+    "import:registry": "node scripts/import-registry.js",
     "smoke": "node scripts/smoke.mjs",
     "loadtest": "node scripts/loadtest.mjs"
   },

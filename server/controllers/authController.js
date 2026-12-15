@@ -5,6 +5,7 @@ const redis = require("../services/redisService");
 const dotenv = require("dotenv");
 const { issueOtp } = require("../services/otpService");
 const { audit } = require("../services/auditService");
+const { findHospitalMatch } = require("../services/registryService");
 dotenv.config();
 
 const VALID_ROLES = ["DONOR", "HOSPITAL", "ADMIN", "BLOOD_BANK", "CAMP_ORGANIZER"];
@@ -141,6 +142,27 @@ const register = async (req, res) => {
     }
 
     await client.query("COMMIT");
+
+    // Tier-1 registry check: if the hospital appears in the imported PMJAY
+    // empanelled-hospital list (unique name or empanelment-id match), verify
+    // it immediately. Anything else stays unverified for admin review.
+    if (userRole === "HOSPITAL") {
+      try {
+        const match = await findHospitalMatch(hospital_name, registration_number);
+        if (match) {
+          await pool.query(
+            `UPDATE hospitals
+                SET verified = TRUE,
+                    verified_via = 'PMJAY_MATCH',
+                    license_number = COALESCE($1, license_number)
+              WHERE user_id = $2`,
+            [match.empanelment_id || null, userId],
+          );
+        }
+      } catch (regErr) {
+        console.error("PMJAY registry check skipped:", regErr.message);
+      }
+    }
 
     const { password_hash, ...userData } = newUser.rows[0];
 
