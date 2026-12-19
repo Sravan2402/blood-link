@@ -235,7 +235,7 @@ There is no fund received for this article.
 
 ## 7) Data Availability
 
-The benchmark harness, raw latency records, and database query plans are retained alongside the project code.
+The benchmark harness, raw latency records, and database query plans are retained alongside the project code. All source code, SQL migrations, the synthetic-donor dataset generator, and the raw benchmark records (results.json, results-uncached.json, index-ablation.json) are available in the GitHub repository: https://github.com/Sravan2402/blood-link
 
 ## 8) Conflict of Interest
 
