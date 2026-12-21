@@ -249,9 +249,18 @@ const login = async (req, res) => {
       });
     }
 
-    // Verification is requested only when the account is created:
-    // registration sends the email + phone OTPs and the client routes
-    // the user to the OTP screen. Login never re-verifies either contact.
+    // Registration must be completed before sign-in: an account whose
+    // email OTP was never entered is rejected here, with the code the
+    // client already understands (VERIFICATION_REQUIRED) so it opens
+    // the OTP screen instead of the dashboard.
+    if (!user.email_verified) {
+      return res.status(403).json({
+        success: false,
+        code: "VERIFICATION_REQUIRED",
+        message: "Email not verified. Enter the OTP sent during registration.",
+        email,
+      });
+    }
 
     // Generate JWT token
     const token = jwt.sign(
