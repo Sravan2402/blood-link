@@ -71,7 +71,15 @@ export function Chip({ children, variant, selected, className }) {
 }
 
 /* ---------- Button ---------- */
-export function Button({ children, variant, className, onClick, type, disabled, full }) {
+export function Button({
+  children,
+  variant,
+  className,
+  onClick,
+  type,
+  disabled,
+  full,
+}) {
   const cls = ["m-btn"];
   if (variant) cls.push(`m-btn--${variant}`);
   if (className) cls.push(className);
@@ -93,7 +101,11 @@ export function Row({ label, children, right }) {
   return (
     <div className="m-row">
       <span className="m-row__label">{label}</span>
-      {right !== undefined ? <span className="m-row__right">{right}</span> : children}
+      {right !== undefined ? (
+        <span className="m-row__right">{right}</span>
+      ) : (
+        children
+      )}
     </div>
   );
 }
@@ -147,8 +159,18 @@ export function Stepper({ steps, current }) {
 
 /* ---------- MapView (real map: Leaflet + CARTO/OSM tiles) ---------- */
 const MAP_CENTER = { lat: 17.4, lng: 78.45 };
-const DEMO_BOX = { latTop: 17.55, latBottom: 17.25, lngLeft: 78.3, lngRight: 78.6 };
-const PIN_COLORS = { red: "#c62828", ink: "#18365e", green: "#2e7d32", purple: "#6a1b9a" };
+const DEMO_BOX = {
+  latTop: 17.55,
+  latBottom: 17.25,
+  lngLeft: 78.3,
+  lngRight: 78.6,
+};
+const PIN_COLORS = {
+  red: "#c62828",
+  ink: "#18365e",
+  green: "#2e7d32",
+  purple: "#6a1b9a",
+};
 
 function pinToLatLng(pin) {
   if (typeof pin.lat === "number" && typeof pin.lng === "number") {
@@ -178,11 +200,14 @@ export function MapView({ pins, radius, height, fullWidth }) {
       scrollWheelZoom: false,
       zoomControl: !height || height >= 300,
     });
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png", {
-      subdomains: "abcd",
-      maxZoom: 19,
-      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-    }).addTo(map);
+    L.tileLayer(
+      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+      {
+        subdomains: "abcd",
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+      },
+    ).addTo(map);
     map.setView([MAP_CENTER.lat, MAP_CENTER.lng], 13);
     layerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -243,7 +268,11 @@ export function MapView({ pins, radius, height, fullWidth }) {
 
   return (
     <div className={cls.join(" ")} style={height ? { height } : undefined}>
-      <div ref={elRef} style={{ height: "100%", width: "100%" }} aria-label="Map" />
+      <div
+        ref={elRef}
+        style={{ height: "100%", width: "100%" }}
+        aria-label="Map"
+      />
     </div>
   );
 }
@@ -278,7 +307,10 @@ export function BarChart({ data, color }) {
           <div className="m-barchart__col" key={i}>
             <div
               className="m-barchart__bar"
-              style={{ height: `${(d.value / max) * 100}%`, background: barColor }}
+              style={{
+                height: `${(d.value / max) * 100}%`,
+                background: barColor,
+              }}
             />
           </div>
         ))}
