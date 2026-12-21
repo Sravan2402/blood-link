@@ -14,7 +14,8 @@ let Redis = null;
 let client = null;
 let subscriber = null;
 
-const enabled = () => Boolean(process.env.REDIS_URL && process.env.REDIS_URL !== "false");
+const enabled = () =>
+  Boolean(process.env.REDIS_URL && process.env.REDIS_URL !== "false");
 
 function getClient() {
   if (!enabled()) return null;
@@ -24,9 +25,11 @@ function getClient() {
     client = new IORedis(process.env.REDIS_URL, {
       maxRetriesPerRequest: 1,
       connectTimeout: 6000,
-      enableOfflineQueue: false,   // never queue commands while disconnected
-      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 500, 2000)),
+      enableOfflineQueue: false, // never queue commands while disconnected
+      retryStrategy: (times) =>
+        times > 3 ? null : Math.min(times * 500, 2000),
       lazyConnect: false,
+      enableReadyCheck: false, // INFO not permitted on this Redis user
     });
     client.on("error", (err) => console.error("Redis error:", err.message));
     console.log("🧠 Redis enabled");
@@ -51,8 +54,15 @@ async function cacheSet(key, value, ttlMs) {
   const c = getClient();
   if (!c) return;
   try {
-    await c.set(key, JSON.stringify(value), "PX", Math.max(1, Math.round(ttlMs)));
-  } catch { /* cache write failures are non-fatal */ }
+    await c.set(
+      key,
+      JSON.stringify(value),
+      "PX",
+      Math.max(1, Math.round(ttlMs)),
+    );
+  } catch {
+    /* cache write failures are non-fatal */
+  }
 }
 
 async function cacheInvalidate(prefix) {
@@ -61,11 +71,19 @@ async function cacheInvalidate(prefix) {
   try {
     let cursor = "0";
     do {
-      const [next, keys] = await c.scan(cursor, "MATCH", `${prefix}*`, "COUNT", 200);
+      const [next, keys] = await c.scan(
+        cursor,
+        "MATCH",
+        `${prefix}*`,
+        "COUNT",
+        200,
+      );
       cursor = next;
       if (keys.length) await c.del(...keys);
     } while (cursor !== "0");
-  } catch { /* non-fatal */ }
+  } catch {
+    /* non-fatal */
+  }
 }
 
 /* ---------------- rate limiting (sliding window, cluster-safe) ---------------- */
@@ -101,7 +119,9 @@ async function publishToRoom(room, payload) {
   try {
     // single channel + envelope keeps subscriber plumbing simple
     await c.publish(ROOM_CHANNEL, JSON.stringify({ room, payload }));
-  } catch { /* non-fatal */ }
+  } catch {
+    /* non-fatal */
+  }
 }
 
 /** Relay Redis room messages to locally-connected sockets. onLocal(room, payload). */
@@ -116,26 +136,41 @@ function subscribeRooms(onLocal) {
       // subscribe() rejects (not throws) when the socket is dead — the
       // .catch is what actually prevents an unhandled-rejection crash
       Promise.resolve(subscriber.subscribe(ROOM_CHANNEL)).catch((err) => {
-        console.error("Redis pub/sub subscribe failed (local fan-out only):", err.message);
-        try { subscriber?.disconnect(); } catch { /* noop */ }
+        console.error(
+          "Redis pub/sub subscribe failed (local fan-out only):",
+          err.message,
+        );
+        try {
+          subscriber?.disconnect();
+        } catch {
+          /* noop */
+        }
         subscriber = null;
       });
       subscriber.on("message", (_channel, raw) => {
         try {
           const { room, payload } = JSON.parse(raw);
           onLocal(room, payload);
-        } catch { /* ignore malformed */ }
+        } catch {
+          /* ignore malformed */
+        }
       });
     } catch (err) {
       // unreachable Redis must never take the API down at boot;
       // retry on the next subscribeRooms call
-      console.error("Redis pub/sub unavailable (fan-out degrades to local):", err.message);
-      try { subscriber?.disconnect(); } catch { /* noop */ }
+      console.error(
+        "Redis pub/sub unavailable (fan-out degrades to local):",
+        err.message,
+      );
+      try {
+        subscriber?.disconnect();
+      } catch {
+        /* noop */
+      }
       subscriber = null;
     }
   }
 }
-
 
 // ---------- session denylist (suspension / password change) ----------
 // A suspended user or a password change must invalidate existing JWTs
@@ -144,19 +179,31 @@ function subscribeRooms(onLocal) {
 /** Deny every token of a user for ttlS seconds (default = token lifetime). */
 async function denyUser(userId, ttlS = 4 * 3600) {
   if (!enabled()) return;
-  try { await client.set(`bl:deny:user:${userId}`, "1", "EX", ttlS); } catch { /* fail-soft */ }
+  try {
+    await client.set(`bl:deny:user:${userId}`, "1", "EX", ttlS);
+  } catch {
+    /* fail-soft */
+  }
 }
 
 /** Clear a user's denylist entry (e.g. re-activation). */
 async function clearDeny(userId) {
   if (!enabled()) return;
-  try { await client.del(`bl:deny:user:${userId}`); } catch { /* fail-soft */ }
+  try {
+    await client.del(`bl:deny:user:${userId}`);
+  } catch {
+    /* fail-soft */
+  }
 }
 
 /** True when the user's tokens were revoked. Fails open on Redis errors. */
 async function isDenied(userId) {
   if (!enabled()) return false;
-  try { return Boolean(await client.get(`bl:deny:user:${userId}`)); } catch { return false; }
+  try {
+    return Boolean(await client.get(`bl:deny:user:${userId}`));
+  } catch {
+    return false;
+  }
 }
 
 module.exports = {
