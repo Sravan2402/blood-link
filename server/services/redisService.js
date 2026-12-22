@@ -26,8 +26,7 @@ function getClient() {
       maxRetriesPerRequest: 1,
       connectTimeout: 6000,
       enableOfflineQueue: false, // never queue commands while disconnected
-      retryStrategy: (times) =>
-        times > 3 ? null : Math.min(times * 500, 2000),
+      retryStrategy: (times) => Math.min(times * 500, 5000), // retry forever, capped at 5 s
       lazyConnect: false,
       enableReadyCheck: false, // INFO not permitted on this Redis user
     });
