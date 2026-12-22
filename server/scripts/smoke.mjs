@@ -291,7 +291,7 @@ async function main() {
   /* ---------- blood bank inventory ---------- */
   const add = await req("POST", "/api/blood-banks/inventory", {
     token: bank.token,
-    body: { blood_group: "O+", component: "PACKED_CELLS", units: 12, collection_date: "2026-11-20", expiry_date: "2026-12-20", batch_code: `B-${SUFFIX}` },
+    body: { blood_group: "O+", component: "PACKED_CELLS", units: 12, collection_date: "2026-11-20", expiry_date: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), batch_code: `B-${SUFFIX}` },
   });
   check("bank adds inventory batch", add.status === 201);
   const add2 = await req("POST", "/api/blood-banks/inventory", {
