@@ -11,14 +11,14 @@ router.post("/:campId/register", authMiddleware, authorize("DONOR"), camps.regis
 router.delete("/:campId/register", authMiddleware, authorize("DONOR"), camps.cancelCampRegistration);
 router.get("/donor/registrations", authMiddleware, authorize("DONOR"), camps.donorRegistrations);
 
-/* organizer */
-router.get("/organizer/summary", authMiddleware, authorize("CAMP_ORGANIZER"), camps.organizerSummary);
-router.get("/organizer/report", authMiddleware, authorize("CAMP_ORGANIZER"), reports.campReport);
-router.post("/", authMiddleware, authorize("CAMP_ORGANIZER"), camps.createCamp);
-router.patch("/:campId", authMiddleware, authorize("CAMP_ORGANIZER"), camps.updateCamp);
-router.get("/:campId/registrations", authMiddleware, authorize("CAMP_ORGANIZER", "ADMIN"), camps.getCampRegistrations);
-router.post("/:campId/attendance", authMiddleware, authorize("CAMP_ORGANIZER"), camps.markAttendance);
-router.post("/:campId/collections", authMiddleware, authorize("CAMP_ORGANIZER"), camps.recordCollection);
+/* hospital staff (verified) — camps are run by hospitals, no organizer account */
+router.get("/organizer/summary", authMiddleware, authorize("HOSPITAL", "CAMP_ORGANIZER"), camps.organizerSummary);
+router.get("/organizer/report", authMiddleware, authorize("HOSPITAL", "CAMP_ORGANIZER"), reports.campReport);
+router.post("/", authMiddleware, authorize("HOSPITAL"), camps.createCamp);
+router.patch("/:campId", authMiddleware, authorize("HOSPITAL", "CAMP_ORGANIZER"), camps.updateCamp);
+router.get("/:campId/registrations", authMiddleware, authorize("HOSPITAL", "CAMP_ORGANIZER", "ADMIN"), camps.getCampRegistrations);
+router.post("/:campId/attendance", authMiddleware, authorize("HOSPITAL", "CAMP_ORGANIZER"), camps.markAttendance);
+router.post("/:campId/collections", authMiddleware, authorize("HOSPITAL", "CAMP_ORGANIZER"), camps.recordCollection);
 
 /* shared */
 router.get("/", authMiddleware, camps.listCamps);

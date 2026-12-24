@@ -8,7 +8,9 @@ const { audit } = require("../services/auditService");
 const { findHospitalMatch } = require("../services/registryService");
 dotenv.config();
 
-const VALID_ROLES = ["DONOR", "HOSPITAL", "ADMIN", "BLOOD_BANK", "CAMP_ORGANIZER"];
+// CAMP_ORGANIZER is intentionally absent: camps are conducted by verified
+// hospital accounts, so no standalone camp-organizer accounts are created.
+const VALID_ROLES = ["DONOR", "HOSPITAL", "ADMIN", "BLOOD_BANK"];
 
 const register = async (req, res) => {
   const client = await pool.connect();
@@ -121,20 +123,6 @@ const register = async (req, res) => {
         `INSERT INTO blood_banks (user_id, bank_name, license_number)
          VALUES ($1, $2, $3)`,
         [userId, bank_name, license_number],
-      );
-    }
-    if (userRole === "CAMP_ORGANIZER") {
-      if (!organization_name) {
-        await client.query("ROLLBACK");
-        return res.status(400).json({
-          success: false,
-          message: "Organization name is required",
-        });
-      }
-      await client.query(
-        `INSERT INTO camp_organizers (user_id, organization_name)
-         VALUES ($1, $2)`,
-        [userId, organization_name],
       );
     }
     if (userRole === "ADMIN") {

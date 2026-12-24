@@ -100,11 +100,15 @@ async function main() {
   });
   check("BLOOD_BANK register + OTP + login", Boolean(bank.token));
 
-  const organizer = await createUser("CAMP_ORGANIZER", {
-    full_name: "Helping Hands", email: `camps-${SUFFIX}@bloodlink.dev`, phone: "+919000000005",
-    organization_name: "Helping Hands Foundation",
+  // no standalone camp accounts: camps are conducted by verified hospitals
+  const orgReg = await req("POST", "/api/auth/register", {
+    body: {
+      role: "CAMP_ORGANIZER", full_name: "Helping Hands",
+      email: `camps-${SUFFIX}@bloodlink.dev`, phone: "+919000000005",
+      password: "Str0ngPass!23", organization_name: "Helping Hands Foundation",
+    },
   });
-  check("CAMP_ORGANIZER register + OTP + login", Boolean(organizer.token));
+  check("CAMP_ORGANIZER registration rejected (camps run by hospitals)", orgReg.status === 400);
 
   const donor = await createUser("DONOR", {
     full_name: "Ravi Kumar", email: `ravi-${SUFFIX}@bloodlink.dev`, phone: "+919000000006",
@@ -355,16 +359,17 @@ async function main() {
   });
   check("request accepted by peer hospital", h2hAccept.status === 200);
 
-  /* ---------- camps ---------- */
-  const camp = await req("POST", "/api/camps", {
-    token: organizer.token,
-    body: {
-      title: "Weekend Donation Drive", venue: "Community Hall, Ibrahimpatnam", city: "Ibrahimpatnam",
-      start_at: new Date(Date.now() + 2 * 864e5).toISOString(), end_at: new Date(Date.now() + 2 * 864e5 + 6 * 3600e3).toISOString(),
-      capacity: 100, latitude: 17.4200, longitude: 78.4400,
-    },
-  });
-  check("organizer creates camp", camp.status === 201);
+  /* ---------- camps (run by verified hospitals — no organizer account) ---------- */
+  const campBody = {
+    title: "Weekend Donation Drive", venue: "Community Hall, Ibrahimpatnam", city: "Ibrahimpatnam",
+    start_at: new Date(Date.now() + 2 * 864e5).toISOString(), end_at: new Date(Date.now() + 2 * 864e5 + 6 * 3600e3).toISOString(),
+    capacity: 100, latitude: 17.4200, longitude: 78.4400,
+  };
+  const campGate = await req("POST", "/api/camps", { token: hospital2.token, body: campBody });
+  check("unverified facility blocked from creating camp", campGate.status === 403 && campGate.json.code === "FACILITY_NOT_VERIFIED");
+
+  const camp = await req("POST", "/api/camps", { token: hospital.token, body: campBody });
+  check("hospital creates camp", camp.status === 201);
   const campId = camp.json?.data?.camp_id;
   // approval flow: admin moves the new PENDING camp to SCHEDULED
   await req("PATCH", `/api/admin/camps/${campId}/verify`, { token: admin.token, body: { status: "APPROVED" } });
@@ -374,19 +379,19 @@ async function main() {
   const regCampDup = await req("POST", `/api/camps/${campId}/register`, { token: donor.token, body: {} });
   check("duplicate camp registration blocked", regCampDup.status === 409);
 
-  const attendees = await req("GET", `/api/camps/${campId}/registrations`, { token: organizer.token });
-  check("organizer views registrations", attendees.status === 200 && attendees.json.count >= 1);
+  const attendees = await req("GET", `/api/camps/${campId}/registrations`, { token: hospital.token });
+  check("hospital views registrations", attendees.status === 200 && attendees.json.count >= 1);
   const donorRegId = attendees.json.registrations?.[0]?.donor_id;
 
-  const attend = await req("POST", `/api/camps/${campId}/attendance`, { token: organizer.token, body: { donor_id: donorRegId } });
+  const attend = await req("POST", `/api/camps/${campId}/attendance`, { token: hospital.token, body: { donor_id: donorRegId } });
   check("attendance marked", attend.status === 200);
   const collection = await req("POST", `/api/camps/${campId}/collections`, {
-    token: organizer.token, body: { donor_id: donorRegId, blood_group: "O+", units: 1 },
+    token: hospital.token, body: { donor_id: donorRegId, blood_group: "O+", units: 1 },
   });
   check("camp collection recorded (feeds donation history)", collection.status === 201);
 
-  const campSummary = await req("GET", "/api/camps/organizer/summary", { token: organizer.token });
-  check("organizer summary", campSummary.status === 200 && campSummary.json.summary?.total_camps >= 1);
+  const campSummary = await req("GET", "/api/camps/organizer/summary", { token: hospital.token });
+  check("hospital camp summary", campSummary.status === 200 && campSummary.json.summary?.total_camps >= 1);
 
   const campList = await req("GET", "/api/camps?city=Ibrahimpatnam", { token: donor.token });
   check("public camp list", campList.status === 200 && campList.json.count >= 1);
