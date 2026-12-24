@@ -34,15 +34,10 @@ export default function Register() {
   const update = (key) => (e) =>
     setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
-  const orgRoles = ["HOSPITAL", "BLOOD_BANK", "CAMP_ORGANIZER"];
+  const orgRoles = ["HOSPITAL", "BLOOD_BANK"];
   const showOrg = orgRoles.includes(form.role);
   const isDonor = form.role === "DONOR";
-  const orgLabel =
-    form.role === "HOSPITAL"
-      ? "Hospital name"
-      : form.role === "BLOOD_BANK"
-        ? "Blood bank name"
-        : "Organization name";
+  const orgLabel = form.role === "HOSPITAL" ? "Hospital name" : "Blood bank name";
 
   const useMyLocation = () => {
     if (!navigator.geolocation) {
@@ -292,18 +287,16 @@ export default function Register() {
                   className="input"
                 />
               </Field>
-              {form.role !== "CAMP_ORGANIZER" && (
-                <Field label="Registration number" htmlFor="registration_number">
-                  <input
-                    id="registration_number"
-                    required
-                    placeholder="REG-0001"
-                    value={form.registration_number}
-                    onChange={update("registration_number")}
-                    className="input"
-                  />
-                </Field>
-              )}
+              <Field label="Registration number" htmlFor="registration_number">
+                <input
+                  id="registration_number"
+                  required
+                  placeholder="REG-0001"
+                  value={form.registration_number}
+                  onChange={update("registration_number")}
+                  className="input"
+                />
+              </Field>
             </>
           )}
 

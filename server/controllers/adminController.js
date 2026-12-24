@@ -249,7 +249,7 @@ const verifyCamp = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "status (APPROVED|REJECTED) is required" });
     }
     const camp = await pool.query(
-      "SELECT camp_id, organizer_id, title, status FROM camps WHERE camp_id = $1",
+      "SELECT camp_id, organizer_id, hospital_id, title, status FROM camps WHERE camp_id = $1",
       [Number(campId)],
     );
     if (camp.rowCount === 0) {
@@ -267,11 +267,10 @@ const verifyCamp = async (req, res, next) => {
       [newStatus, Number(campId)],
     );
 
-    // tell the organizer the outcome
-    const owner = await pool.query(
-      "SELECT user_id FROM camp_organizers WHERE organizer_id = $1",
-      [camp.rows[0].organizer_id],
-    );
+    // tell the camp's owner (hospital staff account, or a legacy organizer)
+    const owner = camp.rows[0].hospital_id
+      ? await pool.query("SELECT user_id FROM hospitals WHERE hospital_id = $1", [camp.rows[0].hospital_id])
+      : await pool.query("SELECT user_id FROM camp_organizers WHERE organizer_id = $1", [camp.rows[0].organizer_id]);
     if (owner.rowCount > 0) {
       pool.query(
         `INSERT INTO notifications (user_id, title, message, type)

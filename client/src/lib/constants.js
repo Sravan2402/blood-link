@@ -14,7 +14,6 @@ export const ROLES = [
   { value: "DONOR", label: "Donor", icon: "🧑" },
   { value: "HOSPITAL", label: "Hospital", icon: "🏥" },
   { value: "BLOOD_BANK", label: "Blood Bank", icon: "🏬" },
-  { value: "CAMP_ORGANIZER", label: "Camp Organizer", icon: "🎪" },
   { value: "ADMIN", label: "Admin", icon: "🛡️" },
 ];
 

@@ -107,14 +107,23 @@ const bloodBankReport = async (req, res, next) => {
 
 const campReport = async (req, res, next) => {
   try {
-    const organizer = await pool.query("SELECT organizer_id FROM camp_organizers WHERE user_id=$1", [req.user.user_id]);
-    if (organizer.rowCount === 0) { return res.status(404).json({ success: false, message: "Organizer profile not found" }); }
+    // hospital staff see their hospital's camps; legacy organizers their own
+    let scope;
+    if (req.user.role === "HOSPITAL") {
+      const h = await pool.query("SELECT hospital_id FROM hospitals WHERE user_id=$1", [req.user.user_id]);
+      if (h.rowCount === 0) { return res.status(404).json({ success: false, message: "Hospital profile not found" }); }
+      scope = { column: "hospital_id", id: h.rows[0].hospital_id };
+    } else {
+      const o = await pool.query("SELECT organizer_id FROM camp_organizers WHERE user_id=$1", [req.user.user_id]);
+      if (o.rowCount === 0) { return res.status(404).json({ success: false, message: "Organizer profile not found" }); }
+      scope = { column: "organizer_id", id: o.rows[0].organizer_id };
+    }
     const rows = await pool.query(
       `SELECT c.title, c.city, c.status, c.start_at::date AS date, c.capacity, c.booked,
               (SELECT COUNT(*) FROM camp_registrations r WHERE r.camp_id=c.camp_id AND r.status='ATTENDED') AS attended,
               (SELECT COALESCE(SUM(col.units),0) FROM camp_collections col WHERE col.camp_id=c.camp_id) AS units_collected
-       FROM camps c WHERE c.organizer_id=$1 ORDER BY c.start_at DESC`,
-      [organizer.rows[0].organizer_id],
+       FROM camps c WHERE c.${scope.column}=$1 ORDER BY c.start_at DESC`,
+      [scope.id],
     );
     res.status(200).json({
       success: true,

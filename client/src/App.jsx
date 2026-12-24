@@ -200,6 +200,12 @@ function PortalPage({ role, segments }) {
     if (first === "blood-transfers") return <BloodTransfers />;
     if (first === "inventory") return <HospitalInventory />;
     if (first === "blood-camps") return <HospitalCamps />;
+    // camps conducted by hospital staff (verified facility)
+    if (first === "create-camp") return <CreateCamp />;
+    if (first === "manage-camps") return <ManageCamps />;
+    if (first === "registrations") return <Registrations />;
+    if (first === "attendance") return <Attendance />;
+    if (first === "donation-records") return <DonationRecords />;
     if (first === "reports") return <HospitalReports />;
     if (first === "donation-history") return <DonationHistory />;
     if (first === "send-hospital-request") return <SendHospitalRequest />;
